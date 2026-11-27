@@ -5,6 +5,7 @@ import SwiftUI
 final class PreviewController {
     private let panel: NSPanel
     private let zoom = ZoomBox()
+    private var pinchTap: CFMachPort?
 
     init(model: Model) {
         panel = NSPanel(
@@ -25,9 +26,8 @@ final class PreviewController {
         return true
     }
 
-    /// A trackpad pinch. The preview never becomes the key window (that would close the panel), so macOS
-    /// doesn't hand it the gesture; the panel's event tap passes it on. It zooms at the point under the fingers.
-    func magnify(_ event: NSEvent) -> Bool {
+    /// A trackpad pinch over the preview zooms at the point under the fingers.
+    private func magnify(_ event: NSEvent) -> Bool {
         guard panel.isVisible, panel.frame.contains(NSEvent.mouseLocation), let scroll = zoom.scroll, let view = scroll.documentView, scroll.window != nil else { return false }
         let target = min(max(scroll.magnification * (1 + event.magnification), scroll.minMagnification), scroll.maxMagnification)
         let mouse = view.convert(panel.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil)
@@ -49,10 +49,34 @@ final class PreviewController {
         let x = left >= screen.minX ? left : main.maxX + 8
         panel.setFrame(NSRect(x: x, y: main.maxY - height, width: width, height: height), display: true)
         panel.orderFront(nil)
+        listenForPinch()
     }
 
     func hide() {
+        if let pinchTap { CGEvent.tapEnable(tap: pinchTap, enable: false); CFMachPortInvalidate(pinchTap) }
+        pinchTap = nil
         panel.orderOut(nil)
+    }
+
+    /// macOS sends a pinch only to the app in front, and PasteTrove stays behind so pasting goes to your app.
+    /// An event tap reads the pinch while the preview is open, and keeps it from the app behind.
+    private func listenForPinch() {
+        guard pinchTap == nil else { return }
+        let me = Unmanaged.passUnretained(self).toOpaque()
+        let tap: CGEventTapCallBack = { _, type, cg, me in
+            guard let me else { return Unmanaged.passUnretained(cg) }
+            let preview = Unmanaged<PreviewController>.fromOpaque(me).takeUnretainedValue()
+            if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+                if let tap = preview.pinchTap { CGEvent.tapEnable(tap: tap, enable: true) }
+            } else if let event = NSEvent(cgEvent: cg), event.type == .magnify, preview.magnify(event) {
+                return nil
+            }
+            return Unmanaged.passUnretained(cg)
+        }
+        let mask = CGEventMask(1 << 29 | 1 << 30)
+        pinchTap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap, eventsOfInterest: mask, callback: tap, userInfo: me)
+            ?? CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly, eventsOfInterest: mask, callback: tap, userInfo: me)
+        if let pinchTap { CFRunLoopAddSource(CFRunLoopGetMain(), CFMachPortCreateRunLoopSource(nil, pinchTap, 0), .commonModes) }
     }
 }
 
