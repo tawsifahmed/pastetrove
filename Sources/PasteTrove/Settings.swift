@@ -139,8 +139,8 @@ struct Shortcut: Codable, Equatable {
     var modifiers: UInt32
     var key: String
 
-    /// ⌃⌘V: ⇧⌘V is paste without formatting in many apps, and ⌥⌘V moves a copied file in Finder.
-    static let `default` = Shortcut(keyCode: UInt32(kVK_ANSI_V), modifiers: UInt32(cmdKey | controlKey), key: "V")
+    /// ⌃⌘/: free in macOS and common apps. ⇧⌘V is paste without formatting in many apps.
+    static let `default` = Shortcut(keyCode: UInt32(kVK_ANSI_Slash), modifiers: UInt32(cmdKey | controlKey), key: "/")
     static let previousDefault = Shortcut(keyCode: UInt32(kVK_ANSI_V), modifiers: UInt32(cmdKey | shiftKey), key: "V")
 
     /// Modifier symbols in Apple's order, then the key.
