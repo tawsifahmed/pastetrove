@@ -19,7 +19,9 @@ enum Settings {
 
     static var shortcut: Shortcut {
         get {
-            defaults.data(forKey: "shortcut").flatMap { try? JSONDecoder().decode(Shortcut.self, from: $0) } ?? .default
+            defaults.data(forKey: "shortcut").flatMap { try? JSONDecoder().decode(Shortcut.self, from: $0) }
+                // People who kept the old default before 1.0.5 keep it.
+                ?? (defaults.bool(forKey: "didFirstRun") ? .previousDefault : .default)
         }
         set { defaults.set(try? JSONEncoder().encode(newValue), forKey: "shortcut") }
     }
@@ -113,6 +115,7 @@ enum Settings {
     static func firstRun() {
         guard !defaults.bool(forKey: "didFirstRun") else { return }
         defaults.set(true, forKey: "didFirstRun")
+        shortcut = .default
         try? SMAppService.mainApp.register()
     }
 }
@@ -136,7 +139,9 @@ struct Shortcut: Codable, Equatable {
     var modifiers: UInt32
     var key: String
 
-    static let `default` = Shortcut(keyCode: UInt32(kVK_ANSI_V), modifiers: UInt32(cmdKey | shiftKey), key: "V")
+    /// ⌃⌘V: ⇧⌘V is paste without formatting in many apps, and ⌥⌘V moves a copied file in Finder.
+    static let `default` = Shortcut(keyCode: UInt32(kVK_ANSI_V), modifiers: UInt32(cmdKey | controlKey), key: "V")
+    static let previousDefault = Shortcut(keyCode: UInt32(kVK_ANSI_V), modifiers: UInt32(cmdKey | shiftKey), key: "V")
 
     /// Modifier symbols in Apple's order, then the key.
     var keys: [String] {
@@ -250,6 +255,8 @@ final class SettingsController: NSObject, ObservableObject, NSWindowDelegate {
         window?.center()
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
+        // No control starts focused, so Space can't reset the shortcut by accident.
+        window?.makeFirstResponder(nil)
     }
 
     func makeWindow() -> NSWindow {
