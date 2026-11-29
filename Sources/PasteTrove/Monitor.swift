@@ -14,6 +14,8 @@ final class Monitor {
     private var tiffProviders: [TIFFProvider] = []
 
     private static let fileList = "io.github.tawsifahmed.pastetrove.file-urls"
+    /// Universal Clipboard: copied on another Apple device.
+    static let remote = "com.apple.is-remote-clipboard"
     private static let maxSize = 30_000_000
     /// 100 megapixels: far above any screen or camera photo, below what could stall the app.
     private static let maxPixels = 100_000_000
@@ -69,6 +71,9 @@ final class Monitor {
             // A file in another app's private folder is its temporary copy (Telegram does this for photos):
             // it gets deleted later and macOS blocks reading it, so keep the picture itself when there is one.
             if urls.contains(where: { Cache.isOtherAppData($0.path) }), let image = readImage() { return image }
+            // A photo copied on an iPhone arrives only as such a file, which macOS won't let PasteTrove read and deletes
+            // at the next copy from the phone. Saving it would leave a link that soon breaks.
+            if types.contains(Self.remote), urls.allSatisfy({ Cache.isOtherAppData($0.path) }) { return nil }
             let list = Data(urls.map(\.absoluteString).joined(separator: "\n").utf8)
             var reps = [(Self.fileList, list)]
             // Made now, while you are copying it, so lists never open the file again later.

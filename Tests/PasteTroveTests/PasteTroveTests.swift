@@ -73,10 +73,11 @@ func age(seconds: Double, label: String) {
     let pixel = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2, bitsPerSample: 8, samplesPerPixel: 4,
                                  hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
     let png = try #require(pixel.representation(using: .png, properties: [:]))
-    func copy(_ path: String, image: Bool) -> Kind? {
+    func copy(_ path: String, image: Bool, remote: Bool = false) -> Kind? {
         let entry = NSPasteboardItem()
         entry.setString(URL(fileURLWithPath: path).absoluteString, forType: .fileURL)
         if image { entry.setData(png, forType: .png) }
+        if remote { entry.setData(Data(), forType: .init(Monitor.remote)) }
         pasteboard.clearContents()
         pasteboard.writeObjects([entry])
         return monitor.read(pasteboard.types?.map(\.rawValue) ?? [])?.kind
@@ -86,6 +87,10 @@ func age(seconds: Double, label: String) {
     #expect(copy(telegram, image: false) == .file)
     #expect(copy("/private/tmp/pastetrove-test-photo.jpg", image: true) == .file)
     #expect(copy("/private/var/folders/xy/T/TemporaryItems/photo.png", image: true) == .image)
+    let iPhone = NSHomeDirectory() + "/Library/Group Containers/group.com.apple.coreservices.useractivityd/shared-pasteboard/items/A/IMG_1.jpeg"
+    #expect(copy(iPhone, image: false, remote: true) == nil)
+    #expect(copy(iPhone, image: true, remote: true) == .image)
+    #expect(copy("/private/tmp/pastetrove-test-photo.jpg", image: false, remote: true) == .file)
 }
 
 @Test func hugeImagesAreSkippedWithoutDecoding() throws {
