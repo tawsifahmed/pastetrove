@@ -106,7 +106,7 @@ final class PanelController: NSObject, NSWindowDelegate {
                     if !model.commandHeld, !model.queue.isEmpty {
                         let items = model.queue
                         hide()
-                        // ⇧ is ignored: it is often still held from the ⇧⌘V shortcut.
+                        // ⇧ is ignored: it is often still held from a ⇧⌘V shortcut.
                         onPickMany?(items, .paste)
                     }
                     return event
