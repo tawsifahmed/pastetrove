@@ -92,17 +92,29 @@ func age(seconds: Double, label: String) {
     let pasteboard = NSPasteboard(name: .init("pastetrove-test-\(UUID().uuidString)"))
     defer { pasteboard.releaseGlobally() }
     let monitor = Monitor(store: try Store(directory: URL(fileURLWithPath: NSTemporaryDirectory() + "pastetrove-test-\(UUID().uuidString)")), pasteboard: pasteboard)
-    var saved: Capture?
-    monitor.onCapture = { saved = $0 }
-    let entry = NSPasteboardItem()
-    entry.setString("copied on the phone", forType: .string)
-    entry.setData(Data(), forType: .init(Monitor.remote))
-    pasteboard.clearContents()
-    pasteboard.writeObjects([entry])
-    monitor.check()
-    #expect(saved == nil)
-    for _ in 0..<100 where saved == nil { try await Task.sleep(for: .milliseconds(20)) }
-    #expect(saved?.text == "copied on the phone")
+    var saved: [String] = []
+    monitor.onCapture = { saved.append($0.text) }
+    func copy(_ text: String, remote: Bool) {
+        let entry = NSPasteboardItem()
+        entry.setString(text, forType: .string)
+        if remote { entry.setData(Data(), forType: .init(Monitor.remote)) }
+        pasteboard.clearContents()
+        pasteboard.writeObjects([entry])
+        monitor.check()
+    }
+    func waitFor(_ count: Int) async throws {
+        for _ in 0..<100 where saved.count < count { try await Task.sleep(for: .milliseconds(20)); monitor.check() }
+    }
+    copy("copied on the phone", remote: true)
+    #expect(saved.isEmpty)
+    try await waitFor(1)
+    #expect(saved == ["copied on the phone"])
+    // A copy made while the phone's is still read waits for it, and the stale phone copy is dropped.
+    copy("copied on the phone again", remote: true)
+    copy("copied on the Mac", remote: false)
+    #expect(saved.count == 1)
+    try await waitFor(2)
+    #expect(saved == ["copied on the phone", "copied on the Mac"])
 }
 
 @Test func hugeImagesAreSkippedWithoutDecoding() throws {
