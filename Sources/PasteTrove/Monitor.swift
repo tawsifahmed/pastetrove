@@ -88,6 +88,11 @@ final class Monitor {
             // A file in another app's private folder is its temporary copy (Telegram does this for photos):
             // it gets deleted later and macOS blocks reading it, so keep the picture itself when there is one.
             if urls.contains(where: { Cache.isOtherAppData($0.path) }), let image = readImage() { return image }
+            // A photo copied on an iPhone arrives only as such a file, which macOS deletes at the next copy from the phone.
+            // A link to it would soon break, so keep the photo itself when macOS lets PasteTrove read it (Full Disk Access).
+            if types.contains(Self.remote), urls.allSatisfy({ Cache.isOtherAppData($0.path) }) {
+                return urls.count == 1 ? Self.photo(urls[0]) : nil
+            }
             let list = Data(urls.map(\.absoluteString).joined(separator: "\n").utf8)
             var reps = [(Self.fileList, list)]
             // Made now, while you are copying it, so lists never open the file again later.
@@ -114,12 +119,26 @@ final class Monitor {
         let copiedPNG = pasteboard.data(forType: .png)
         guard let original = copiedPNG ?? pasteboard.data(forType: .tiff), original.count < Self.maxSize * 4,
               let size = Self.pixelSize(original), size.width * size.height <= Self.maxPixels,
-              let png = copiedPNG ?? Self.png(original),
-              png.count < Self.maxSize
+              let png = copiedPNG ?? Self.png(original)
         else { return nil }
-        var reps = [(NSPasteboard.PasteboardType.png.rawValue, png)]
-        if let thumbnail = Self.thumbnail(png) { reps.append((Store.thumbnailType, thumbnail)) }
-        return Capture(kind: .image, text: "Image \(size.width)×\(size.height)", key: png, reps: reps)
+        return Self.image(png, type: NSPasteboard.PasteboardType.png.rawValue)
+    }
+
+    /// A photo file kept as its own JPEG or HEIC bytes: as PNG it would be several times larger.
+    private static func photo(_ url: URL) -> Capture? {
+        guard let type = UTType(filenameExtension: url.pathExtension), type.conforms(to: .image),
+              let bytes = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, bytes < maxSize,
+              let data = try? Data(contentsOf: url)
+        else { return nil }
+        return image(data, type: type.identifier)
+    }
+
+    /// Any picture PasteTrove keeps: in its own format, with a small thumbnail for lists.
+    private static func image(_ data: Data, type: String) -> Capture? {
+        guard data.count < maxSize, let size = pixelSize(data), size.width * size.height <= maxPixels else { return nil }
+        var reps = [(type, data)]
+        if let thumbnail = thumbnail(data) { reps.append((Store.thumbnailType, thumbnail)) }
+        return Capture(kind: .image, text: "Image \(size.width)×\(size.height)", key: data, reps: reps)
     }
 
     static func pixelSize(_ data: Data) -> (width: Int, height: Int)? {
@@ -164,11 +183,11 @@ final class Monitor {
                 .split(separator: "\n").compactMap { URL(string: String($0)) } ?? []
             return urls as [NSURL]
         case .image:
-            guard let png = data(NSPasteboard.PasteboardType.png.rawValue) else { return [] }
+            guard let (type, picture) = reps.first(where: { $0.0 != Store.thumbnailType }) else { return [] }
             // TIFF is made only if an app asks for it: for a large screenshot it is tens of MB and slow to build.
             let entry = NSPasteboardItem()
-            entry.setData(png, forType: .png)
-            let provider = TIFFProvider(png)
+            entry.setData(picture, forType: .init(type))
+            let provider = TIFFProvider(picture)
             tiffProviders.append(provider)
             entry.setDataProvider(provider, forTypes: [.tiff])
             return [entry]

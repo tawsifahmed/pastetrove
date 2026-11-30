@@ -5,6 +5,7 @@ import SwiftUI
 final class PreviewController {
     private let panel: NSPanel
     private let zoom = ZoomBox()
+    private var pinchTap: CFMachPort?
 
     init(model: Model) {
         panel = NSPanel(
@@ -21,6 +22,18 @@ final class PreviewController {
         guard panel.isVisible, let scroll = zoom.scroll, scroll.window != nil else { return false }
         let target = scroll.magnification * (zoomIn ? 1.5 : 1 / 1.5)
         scroll.animator().magnification = min(max(target, scroll.minMagnification), scroll.maxMagnification)
+        zoom.zoomed?()
+        return true
+    }
+
+    /// A trackpad pinch over the preview zooms at the point under the fingers.
+    private func magnify(_ event: NSEvent) -> Bool {
+        guard panel.isVisible, panel.frame.contains(NSEvent.mouseLocation), let scroll = zoom.scroll, let view = scroll.documentView, scroll.window != nil else { return false }
+        let target = min(max(scroll.magnification * (1 + event.magnification), scroll.minMagnification), scroll.maxMagnification)
+        let mouse = view.convert(panel.convertPoint(fromScreen: NSEvent.mouseLocation), from: nil)
+        let inside = view.visibleRect.contains(mouse)
+        scroll.setMagnification(target, centeredAt: inside ? mouse : NSPoint(x: view.visibleRect.midX, y: view.visibleRect.midY))
+        if event.phase == .ended { zoom.zoomed?() }
         return true
     }
 
@@ -36,10 +49,34 @@ final class PreviewController {
         let x = left >= screen.minX ? left : main.maxX + 8
         panel.setFrame(NSRect(x: x, y: main.maxY - height, width: width, height: height), display: true)
         panel.orderFront(nil)
+        listenForPinch()
     }
 
     func hide() {
+        if let pinchTap { CGEvent.tapEnable(tap: pinchTap, enable: false); CFMachPortInvalidate(pinchTap) }
+        pinchTap = nil
         panel.orderOut(nil)
+    }
+
+    /// macOS sends a pinch only to the app in front, and PasteTrove stays behind so pasting goes to your app.
+    /// An event tap reads the pinch while the preview is open, and keeps it from the app behind.
+    private func listenForPinch() {
+        guard pinchTap == nil else { return }
+        let me = Unmanaged.passUnretained(self).toOpaque()
+        let tap: CGEventTapCallBack = { _, type, cg, me in
+            guard let me else { return Unmanaged.passUnretained(cg) }
+            let preview = Unmanaged<PreviewController>.fromOpaque(me).takeUnretainedValue()
+            if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+                if let tap = preview.pinchTap { CGEvent.tapEnable(tap: tap, enable: true) }
+            } else if let event = NSEvent(cgEvent: cg), event.type == .magnify, preview.magnify(event) {
+                return nil
+            }
+            return Unmanaged.passUnretained(cg)
+        }
+        let mask = CGEventMask(1 << 29 | 1 << 30)
+        pinchTap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap, eventsOfInterest: mask, callback: tap, userInfo: me)
+            ?? CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .listenOnly, eventsOfInterest: mask, callback: tap, userInfo: me)
+        if let pinchTap { CFRunLoopAddSource(CFRunLoopGetMain(), CFMachPortCreateRunLoopSource(nil, pinchTap, 0), .commonModes) }
     }
 }
 
@@ -173,6 +210,8 @@ struct TextPreview: NSViewRepresentable {
 /// The preview's image scroll view, so ⌘+ and ⌘− in the panel can zoom it.
 final class ZoomBox {
     weak var scroll: NSScrollView?
+    /// Loads the sharp picture once zooming starts.
+    var zoomed: (() -> Void)?
 }
 
 /// An image that fits the preview and zooms: pinch, double-click (fit ↔ 3×), ⌘+ and ⌘−, then scroll to move around.
@@ -205,6 +244,7 @@ struct ZoomImage: NSViewRepresentable {
         NotificationCenter.default.addObserver(context.coordinator, selector: #selector(Coordinator.resized(_:)),
                                                name: NSView.frameDidChangeNotification, object: scroll)
         box.scroll = scroll
+        box.zoomed = { [weak coordinator = context.coordinator] in coordinator?.loadSharp() }
         context.coordinator.scroll = scroll
         return scroll
     }
@@ -261,7 +301,7 @@ struct ZoomImage: NSViewRepresentable {
         }
 
         /// Swaps in the full-size picture at the same frame, so zooming in stays crisp.
-        private func loadSharp() {
+        func loadSharp() {
             guard !sharpLoaded, let view = scroll?.documentView as? NSImageView else { return }
             sharpLoaded = true
             if let image = sharp?() { view.image = image }
