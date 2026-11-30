@@ -12,6 +12,8 @@ final class Monitor {
     private var lastChange: Int
     /// Kept alive while their images are on the clipboard or in a drag.
     private var tiffProviders: [TIFFProvider] = []
+    /// While a copy from another device is read in the background, the clipboard is left alone.
+    private var readingRemote = false
 
     private static let fileList = "io.github.tawsifahmed.pastetrove.file-urls"
     /// Universal Clipboard: copied on another Apple device.
@@ -45,17 +47,30 @@ final class Monitor {
         RunLoop.main.add(timer, forMode: .common)
     }
 
-    private func check() {
-        guard pasteboard.changeCount != lastChange else { return }
+    func check() {
+        guard !readingRemote, pasteboard.changeCount != lastChange else { return }
         lastChange = pasteboard.changeCount
         let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-        guard !paused,
-              let types = pasteboard.types?.map(\.rawValue),
-              !Self.skips(types, app: app),
-              let clip = read(types),
-              // Something new arrived while reading: it gets its own check, private markers included, on the next poll.
-              pasteboard.changeCount == lastChange
-        else { return }
+        guard !paused, let types = pasteboard.types?.map(\.rawValue), !Self.skips(types, app: app) else { return }
+        let change = lastChange
+        // A copy from an iPhone can take half a minute to arrive; reading it here would freeze PasteTrove.
+        guard types.contains(Self.remote) else {
+            save(read(types), app: app, change: change)
+            return
+        }
+        readingRemote = true
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let clip = self?.read(types)
+            DispatchQueue.main.async {
+                self?.readingRemote = false
+                self?.save(clip, app: app, change: change)
+            }
+        }
+    }
+
+    private func save(_ clip: Capture?, app: String?, change: Int) {
+        // Something new arrived while reading: it gets its own check, private markers included, on the next poll.
+        guard let clip, pasteboard.changeCount == change else { return }
         store.save(clip, app: app, limit: Settings.historyLimit, imageLimit: Settings.imageLimit)
         onCapture?(clip)
     }
