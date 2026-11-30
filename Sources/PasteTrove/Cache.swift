@@ -1,4 +1,5 @@
 import AppKit
+import QuickLookThumbnailing
 import UniformTypeIdentifiers
 
 /// Small caches so scrolling never hits the disk twice for the same icon, thumbnail or text.
@@ -103,6 +104,20 @@ enum Cache {
               let bytes = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, bytes < 25_000_000,
               let image = scaled(CGImageSourceCreateWithURL(url as CFURL, nil), size)
         else {
+            noThumbnail.insert(key)
+            return nil
+        }
+        images.setObject(image, forKey: key as NSString, cost: cost(image))
+        return image
+    }
+
+    /// Any other file as Finder draws it (a PDF's first page, a video frame), made by Quick Look when the preview asks.
+    @MainActor static func quickLook(_ url: URL) async -> NSImage? {
+        let key = "quicklook-\(url.path)"
+        if let hit = images.object(forKey: key as NSString) { return hit }
+        guard !noThumbnail.contains(key), !isOtherAppData(url.path), !url.path.hasPrefix("/Volumes/") else { return nil }
+        let request = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: 1000, height: 1000), scale: 2, representationTypes: .thumbnail)
+        guard let image = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request).nsImage else {
             noThumbnail.insert(key)
             return nil
         }
