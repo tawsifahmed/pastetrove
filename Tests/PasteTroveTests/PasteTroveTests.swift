@@ -307,7 +307,7 @@ func age(seconds: Double, label: String) {
 @Test func theUpdateNoticeNamesWhatIsNew() throws {
     let notes = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent().appendingPathComponent("CHANGELOG.md"), encoding: .utf8)
-        .components(separatedBy: "\n## ")[1]
+        .components(separatedBy: "\n## ").first { $0.hasPrefix("0.1.6") } ?? ""
     #expect(Array(Updater.topics(notes).prefix(4)) == ["search", "paste", "drag", "preview"])
     #expect(Updater.topics("Just a sentence.").isEmpty)
 }
@@ -324,7 +324,7 @@ func age(seconds: Double, label: String) {
 }
 
 @Test func shortcutKeysInAppleOrder() {
-    #expect(Shortcut.default.keys == ["⇧", "⌘", "V"])
+    #expect(Shortcut.default.keys == ["⌃", "⌘", "/"] && Shortcut.previousDefault.keys == ["⇧", "⌘", "V"])
     let all = Shortcut(keyCode: 0, modifiers: 0x1B00, key: "A") // Carbon cmdKey | shiftKey | optionKey | controlKey
     #expect(all.keys == ["⌃", "⌥", "⇧", "⌘", "A"] && all.label == "⌃⌥⇧⌘A")
 }
