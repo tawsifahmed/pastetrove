@@ -102,21 +102,24 @@ final class Monitor {
         let copiedPNG = pasteboard.data(forType: .png)
         guard let original = copiedPNG ?? pasteboard.data(forType: .tiff), original.count < Self.maxSize * 4,
               let size = Self.pixelSize(original), size.width * size.height <= Self.maxPixels,
-              let png = copiedPNG ?? Self.png(original),
-              png.count < Self.maxSize
+              let png = copiedPNG ?? Self.png(original)
         else { return nil }
-        var reps = [(NSPasteboard.PasteboardType.png.rawValue, png)]
-        if let thumbnail = Self.thumbnail(png) { reps.append((Store.thumbnailType, thumbnail)) }
-        return Capture(kind: .image, text: "Image \(size.width)×\(size.height)", key: png, reps: reps)
+        return Self.image(png, type: NSPasteboard.PasteboardType.png.rawValue)
     }
 
     /// A photo file kept as its own JPEG or HEIC bytes: as PNG it would be several times larger.
     private static func photo(_ url: URL) -> Capture? {
         guard let type = UTType(filenameExtension: url.pathExtension), type.conforms(to: .image),
-              let data = try? Data(contentsOf: url), data.count < maxSize,
-              let size = pixelSize(data), size.width * size.height <= maxPixels
+              let bytes = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, bytes < maxSize,
+              let data = try? Data(contentsOf: url)
         else { return nil }
-        var reps = [(type.identifier, data)]
+        return image(data, type: type.identifier)
+    }
+
+    /// Any picture PasteTrove keeps: in its own format, with a small thumbnail for lists.
+    private static func image(_ data: Data, type: String) -> Capture? {
+        guard data.count < maxSize, let size = pixelSize(data), size.width * size.height <= maxPixels else { return nil }
+        var reps = [(type, data)]
         if let thumbnail = thumbnail(data) { reps.append((Store.thumbnailType, thumbnail)) }
         return Capture(kind: .image, text: "Image \(size.width)×\(size.height)", key: data, reps: reps)
     }
