@@ -317,6 +317,13 @@ final class Store {
         return out
     }
 
+    /// An image item's picture: PNG, or a photo's own JPEG or HEIC. Its only other row is the thumbnail.
+    func picture(_ id: Int64) -> Data? {
+        var out: Data?
+        query("SELECT data FROM reps WHERE item_id = ? AND type != ? LIMIT 1", [id, Self.thumbnailType]) { out = self.open(Self.blob($0, 0)) }
+        return out
+    }
+
     /// A deleted item exactly as stored, kept in memory so ⌘Z can put it back.
     struct Deleted {
         let row: [Any?]

@@ -40,7 +40,7 @@ final class ImageText {
             helper = nil
             return
         }
-        let png = store.data(id, type: NSPasteboard.PasteboardType.png.rawValue) ?? Data()
+        let png = store.picture(id) ?? Data()
         let pipes = startHelper()
         queue.async {
             let answer = pipes.flatMap { pipes in (try? Self.send(png, pipes.input)).flatMap { Self.receive(pipes.output) } }
