@@ -75,7 +75,7 @@ enum Cache {
         if let hit = images.object(forKey: key) { return hit }
         // Lists read the small thumbnail saved at capture; only the large preview decodes the full image.
         let small = size <= Store.thumbnailSize ? store.data(item.id, type: Store.thumbnailType) : nil
-        guard let data = small ?? store.data(item.id, type: NSPasteboard.PasteboardType.png.rawValue),
+        guard let data = small ?? store.picture(item.id),
               let image = scaled(CGImageSourceCreateWithData(data as CFData, nil), size)
         else { return nil }
         images.setObject(image, forKey: key, cost: cost(image))

@@ -69,14 +69,16 @@ func age(seconds: Double, label: String) {
 @Test func keepsThePictureNotAnotherAppsTempFile() throws {
     let pasteboard = NSPasteboard(name: .init("pastetrove-test-\(UUID().uuidString)"))
     defer { pasteboard.releaseGlobally() }
-    let monitor = Monitor(store: try Store(directory: URL(fileURLWithPath: NSTemporaryDirectory() + "pastetrove-test-\(UUID().uuidString)")), pasteboard: pasteboard)
+    let store = try Store(directory: URL(fileURLWithPath: NSTemporaryDirectory() + "pastetrove-test-\(UUID().uuidString)"))
+    let monitor = Monitor(store: store, pasteboard: pasteboard)
     let pixel = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2, bitsPerSample: 8, samplesPerPixel: 4,
                                  hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
     let png = try #require(pixel.representation(using: .png, properties: [:]))
-    func copy(_ path: String, image: Bool) -> Kind? {
+    func copy(_ path: String, image: Bool, remote: Bool = false) -> Kind? {
         let entry = NSPasteboardItem()
         entry.setString(URL(fileURLWithPath: path).absoluteString, forType: .fileURL)
         if image { entry.setData(png, forType: .png) }
+        if remote { entry.setData(Data(), forType: .init(Monitor.remote)) }
         pasteboard.clearContents()
         pasteboard.writeObjects([entry])
         return monitor.read(pasteboard.types?.map(\.rawValue) ?? [])?.kind
@@ -86,6 +88,20 @@ func age(seconds: Double, label: String) {
     #expect(copy(telegram, image: false) == .file)
     #expect(copy("/private/tmp/pastetrove-test-photo.jpg", image: true) == .file)
     #expect(copy("/private/var/folders/xy/T/TemporaryItems/photo.png", image: true) == .image)
+    let iPhone = NSHomeDirectory() + "/Library/Group Containers/group.com.apple.coreservices.useractivityd/shared-pasteboard/items/A/IMG_1.jpeg"
+    #expect(copy(iPhone, image: false, remote: true) == nil)
+    #expect(copy(iPhone, image: true, remote: true) == .image)
+    #expect(copy("/private/tmp/pastetrove-test-photo.jpg", image: false, remote: true) == .file)
+    // When macOS lets PasteTrove read the phone's file, the photo is kept as its own JPEG and pastes as one.
+    let readable = URL(fileURLWithPath: NSTemporaryDirectory() + "pastetrove-test-\(UUID().uuidString).jpeg")
+    try #require(pixel.representation(using: .jpeg, properties: [:])).write(to: readable)
+    defer { try? FileManager.default.removeItem(at: readable) }
+    #expect(copy(readable.path, image: false, remote: true) == .image)
+    let photo = try #require(monitor.read(pasteboard.types?.map(\.rawValue) ?? []))
+    #expect(photo.reps.first?.0 == "public.jpeg")
+    store.save(photo, app: nil, limit: 100, imageLimit: 100)
+    monitor.write(try #require(store.items().first), plain: false)
+    #expect(pasteboard.data(forType: .init("public.jpeg")) != nil && store.picture(store.items()[0].id) != nil)
 }
 
 @MainActor @Test func aCopyFromAnotherDeviceIsReadWithoutFreezingTheApp() async throws {
@@ -320,7 +336,7 @@ func age(seconds: Double, label: String) {
 @Test func theUpdateNoticeNamesWhatIsNew() throws {
     let notes = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent().appendingPathComponent("CHANGELOG.md"), encoding: .utf8)
-        .components(separatedBy: "\n## ")[1]
+        .components(separatedBy: "\n## ").first { $0.hasPrefix("0.1.6") } ?? ""
     #expect(Array(Updater.topics(notes).prefix(4)) == ["search", "paste", "drag", "preview"])
     #expect(Updater.topics("Just a sentence.").isEmpty)
 }
@@ -337,7 +353,7 @@ func age(seconds: Double, label: String) {
 }
 
 @Test func shortcutKeysInAppleOrder() {
-    #expect(Shortcut.default.keys == ["⇧", "⌘", "V"])
+    #expect(Shortcut.default.keys == ["⌃", "⌘", "/"] && Shortcut.previousDefault.keys == ["⇧", "⌘", "V"])
     let all = Shortcut(keyCode: 0, modifiers: 0x1B00, key: "A") // Carbon cmdKey | shiftKey | optionKey | controlKey
     #expect(all.keys == ["⌃", "⌥", "⇧", "⌘", "A"] && all.label == "⌃⌥⇧⌘A")
 }
