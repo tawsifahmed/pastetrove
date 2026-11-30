@@ -550,3 +550,24 @@ private func diskBytes(_ dir: URL) throws -> Data {
     let today = try #require(Model.day("today", now: now))
     #expect(today.upperBound - today.lowerBound == 86_400)
 }
+
+@MainActor @Test func thePreviewDrawsAPDFsFirstPage() async throws {
+    // Outside the temp folders, which belong to other apps and are skipped.
+    let url = URL(fileURLWithPath: "/tmp/pastetrove-test-\(UUID().uuidString).pdf")
+    defer { try? FileManager.default.removeItem(at: url) }
+    var box = CGRect(x: 0, y: 0, width: 300, height: 400)
+    let pdf = try #require(CGContext(url as CFURL, mediaBox: &box, nil))
+    pdf.beginPDFPage(nil)
+    pdf.setFillColor(.black)
+    pdf.fill(CGRect(x: 50, y: 50, width: 200, height: 300))
+    pdf.endPDFPage()
+    pdf.closePDF()
+
+    let page = try #require(await Cache.quickLook(url))
+    #expect(page.size.height > page.size.width)
+    // Another app's temporary file is never opened.
+    let hidden = URL(fileURLWithPath: NSTemporaryDirectory() + "pastetrove-test.pdf")
+    try FileManager.default.copyItem(at: url, to: hidden)
+    defer { try? FileManager.default.removeItem(at: hidden) }
+    #expect(await Cache.quickLook(hidden) == nil)
+}

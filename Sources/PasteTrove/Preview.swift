@@ -149,6 +149,37 @@ struct PreviewPane: View {
             if urls.count == 1, let image = Cache.fileThumbnail(urls[0], size: 1400) {
                 ZoomImage(image: image, box: zoom) { Cache.fileThumbnail(urls[0], size: 5000) }
             } else {
+                FilePreview(urls: urls, zoom: zoom).id(urls)
+            }
+        }
+    }
+
+    private func details(_ item: Item) -> String {
+        switch item.kind {
+        case .text:
+            let label = ["Text", "Code", "Markdown", "Color"][item.style.rawValue]
+            return "\(label) · \(Cache.textSize(item, store: store)) ·"
+        case .link: return "Link ·"
+        case .image: return "\(item.text) ·"
+        case .file:
+            let count = item.paths.count
+            return count == 1 ? "File ·" : "\(count) files ·"
+        }
+    }
+}
+
+/// One file Quick Look can draw, such as a PDF, or else the list of files with their icons.
+struct FilePreview: View {
+    let urls: [URL]
+    let zoom: ZoomBox
+    @State private var picture: NSImage?
+    @State private var tried = false
+
+    var body: some View {
+        Group {
+            if let picture {
+                ZoomImage(image: picture, box: zoom) { nil }
+            } else if tried || urls.count != 1 {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 10) {
                         ForEach(urls, id: \.self) { url in
@@ -164,20 +195,13 @@ struct PreviewPane: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(16)
                 }
+            } else {
+                Color.clear
             }
         }
-    }
-
-    private func details(_ item: Item) -> String {
-        switch item.kind {
-        case .text:
-            let label = ["Text", "Code", "Markdown", "Color"][item.style.rawValue]
-            return "\(label) · \(Cache.textSize(item, store: store)) ·"
-        case .link: return "Link ·"
-        case .image: return "\(item.text) ·"
-        case .file:
-            let count = item.paths.count
-            return count == 1 ? "File ·" : "\(count) files ·"
+        .task {
+            if urls.count == 1 { picture = await Cache.quickLook(urls[0]) }
+            tried = true
         }
     }
 }
