@@ -94,12 +94,17 @@ enum Cache {
         return image
     }
 
+    /// A file the preview may open: not in another app's folders, and not on another disk that could stall.
+    private static func mayOpen(_ url: URL) -> Bool {
+        !isOtherAppData(url.path) && !url.path.hasPrefix("/Volumes/")
+    }
+
     static func fileThumbnail(_ url: URL, size: Int) -> NSImage? {
         let key = "file-\(url.path)-\(size)"
         if let hit = images.object(forKey: key as NSString) { return hit }
         guard !noThumbnail.contains(key) else { return nil }
-        // Only the preview reads the file, when you ask for it. Skip huge files, blocked folders and other disks.
-        guard !isOtherAppData(url.path), !url.path.hasPrefix("/Volumes/"),
+        // Only the preview reads the file, when you ask for it. Skip huge files.
+        guard mayOpen(url),
               UTType(filenameExtension: url.pathExtension)?.conforms(to: .image) == true,
               let bytes = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, bytes < 25_000_000,
               let image = scaled(CGImageSourceCreateWithURL(url as CFURL, nil), size)
@@ -115,7 +120,7 @@ enum Cache {
     @MainActor static func quickLook(_ url: URL) async -> NSImage? {
         let key = "quicklook-\(url.path)"
         if let hit = images.object(forKey: key as NSString) { return hit }
-        guard !noThumbnail.contains(key), !isOtherAppData(url.path), !url.path.hasPrefix("/Volumes/") else { return nil }
+        guard !noThumbnail.contains(key), mayOpen(url) else { return nil }
         let request = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: 1000, height: 1000), scale: 2, representationTypes: .thumbnail)
         guard let image = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request).nsImage else {
             noThumbnail.insert(key)
