@@ -55,17 +55,28 @@ enum Cache {
         let key = bundleID ?? ""
         if let hit = icons[key] { return hit }
         let icon = appURL(bundleID).map { NSWorkspace.shared.icon(forFile: $0.path) }
-            ?? NSImage(systemSymbolName: "doc.on.clipboard", accessibilityDescription: nil)
-            ?? NSImage()
+            ?? square(bundleID == Monitor.remote ? "laptopcomputer.and.iphone" : "doc.on.clipboard")
         icons[key] = icon
         return icon
+    }
+
+    /// A symbol in the middle of a square, so it keeps its shape where app icons are drawn.
+    private static func square(_ symbol: String) -> NSImage {
+        guard let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil) else { return NSImage() }
+        let side = max(image.size.width, image.size.height)
+        let squared = NSImage(size: NSSize(width: side, height: side), flipped: false) { _ in
+            image.draw(in: NSRect(x: (side - image.size.width) / 2, y: (side - image.size.height) / 2, width: image.size.width, height: image.size.height))
+            return true
+        }
+        squared.isTemplate = true
+        return squared
     }
 
     static func appName(_ bundleID: String?) -> String {
         let key = bundleID ?? ""
         if let hit = names[key] { return hit }
         let name = appURL(bundleID).map { FileManager.default.displayName(atPath: $0.path) }?
-            .replacingOccurrences(of: ".app", with: "") ?? "Unknown app"
+            .replacingOccurrences(of: ".app", with: "") ?? (bundleID == Monitor.remote ? "Other Device" : "Unknown app")
         names[key] = name
         return name
     }

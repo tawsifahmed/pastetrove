@@ -50,8 +50,10 @@ final class Monitor {
     func check() {
         guard !readingRemote, pasteboard.changeCount != lastChange else { return }
         lastChange = pasteboard.changeCount
-        let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-        guard !paused, let types = pasteboard.types?.map(\.rawValue), !Self.skips(types, app: app) else { return }
+        guard !paused, let types = pasteboard.types?.map(\.rawValue) else { return }
+        // A copy from another device is saved as such: the app in front only received it.
+        let app = types.contains(Self.remote) ? Self.remote : NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        guard !Self.skips(types, app: app) else { return }
         let change = lastChange
         // A copy from an iPhone can take half a minute to arrive; reading it here would freeze PasteTrove.
         guard types.contains(Self.remote) else {
