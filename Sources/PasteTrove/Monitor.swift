@@ -14,6 +14,9 @@ final class Monitor {
     private var tiffProviders: [TIFFProvider] = []
 
     private static let fileList = "io.github.tawsifahmed.pastetrove.file-urls"
+    /// Universal Clipboard: copied on another Apple device.
+    static let remote = "com.apple.is-remote-clipboard"
+    private static let remoteReads = DispatchQueue(label: "pastetrove.remote-clipboard", qos: .userInitiated)
     private static let maxSize = 30_000_000
     /// 100 megapixels: far above any screen or camera photo, below what could stall the app.
     private static let maxPixels = 100_000_000
@@ -43,17 +46,26 @@ final class Monitor {
         RunLoop.main.add(timer, forMode: .common)
     }
 
-    private func check() {
+    func check() {
         guard pasteboard.changeCount != lastChange else { return }
         lastChange = pasteboard.changeCount
         let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-        guard !paused,
-              let types = pasteboard.types?.map(\.rawValue),
-              !Self.skips(types, app: app),
-              let clip = read(types),
-              // Something new arrived while reading: it gets its own check, private markers included, on the next poll.
-              pasteboard.changeCount == lastChange
-        else { return }
+        guard !paused, let types = pasteboard.types?.map(\.rawValue), !Self.skips(types, app: app) else { return }
+        let change = lastChange
+        // A copy from an iPhone can take half a minute to arrive; reading it here would freeze PasteTrove.
+        guard types.contains(Self.remote) else {
+            save(read(types), app: app, change: change)
+            return
+        }
+        Self.remoteReads.async { [weak self] in
+            let clip = self?.read(types)
+            DispatchQueue.main.async { self?.save(clip, app: app, change: change) }
+        }
+    }
+
+    private func save(_ clip: Capture?, app: String?, change: Int) {
+        // Something new arrived while reading: it gets its own check, private markers included, on the next poll.
+        guard let clip, pasteboard.changeCount == change else { return }
         store.save(clip, app: app, limit: Settings.historyLimit, imageLimit: Settings.imageLimit)
         onCapture?(clip)
     }

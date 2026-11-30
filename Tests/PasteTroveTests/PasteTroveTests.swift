@@ -88,6 +88,23 @@ func age(seconds: Double, label: String) {
     #expect(copy("/private/var/folders/xy/T/TemporaryItems/photo.png", image: true) == .image)
 }
 
+@MainActor @Test func aCopyFromAnotherDeviceIsReadWithoutFreezingTheApp() async throws {
+    let pasteboard = NSPasteboard(name: .init("pastetrove-test-\(UUID().uuidString)"))
+    defer { pasteboard.releaseGlobally() }
+    let monitor = Monitor(store: try Store(directory: URL(fileURLWithPath: NSTemporaryDirectory() + "pastetrove-test-\(UUID().uuidString)")), pasteboard: pasteboard)
+    var saved: Capture?
+    monitor.onCapture = { saved = $0 }
+    let entry = NSPasteboardItem()
+    entry.setString("copied on the phone", forType: .string)
+    entry.setData(Data(), forType: .init(Monitor.remote))
+    pasteboard.clearContents()
+    pasteboard.writeObjects([entry])
+    monitor.check()
+    #expect(saved == nil)
+    for _ in 0..<100 where saved == nil { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(saved?.text == "copied on the phone")
+}
+
 @Test func hugeImagesAreSkippedWithoutDecoding() throws {
     setenv("PASTETROVE_DATA_DIR", NSTemporaryDirectory() + "pastetrove-test-\(UUID().uuidString)", 1)
     let pasteboard = NSPasteboard(name: .init("pastetrove-test-\(UUID().uuidString)"))
