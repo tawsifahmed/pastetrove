@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.5 - 2026-11-30
+
+Fixes for the preview, the default shortcut, and copies from your iPhone or iPad.
+
+### Fixes
+- **preview:** Pinch with two fingers to zoom an image in the preview, at the point under your fingers. Pinching and ⌘+ also load the sharp full-size picture.
+- **shortcut:** New installs open PasteTrove with ⌃⌘/, because ⇧⌘V is "Paste and Match Style" in many apps. If you already use PasteTrove, your shortcut stays as it is.
+- **settings:** The Settings window opens with no button selected, so Space can't reset the shortcut by accident.
+- **other devices:** A copy from your iPhone or iPad no longer freezes PasteTrove while it arrives.
+- **other devices:** Copies from another device show as "Other Device", not as the app you had open.
+- **other devices:** A photo copied in the iPhone Photos app no longer leaves a broken item. PasteTrove saves it when it has Full Disk Access, and skips it otherwise.
+
 ## 1.0.0 - 2026-11-27
 
 PasteTrove 1.0: everything from 0.1.6 (image search, drag and drop, encrypted history and more), now with calmer updates.
