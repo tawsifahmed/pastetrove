@@ -253,14 +253,16 @@ final class Model: ObservableObject {
                 if term.count > 4 { apps.append(String(term.dropFirst(4))) }
             } else if term.hasPrefix("date:") {
                 guard term.count > 5 else { continue }
-                let day = Self.day(String(term.dropFirst(5)))
-                unknownDate = unknownDate || day == nil
-                days.append(day ?? 0..<0)
+                guard let day = Self.day(String(term.dropFirst(5))) else {
+                    unknownDate = true
+                    continue
+                }
+                days.append(day)
             } else {
                 words.append(term)
             }
         }
-        shown = all.filter { item in
+        shown = unknownDate ? [] : all.filter { item in
             filter.matches(item)
                 && days.allSatisfy { $0.contains(item.created) }
                 && apps.allSatisfy { appKey(item.app).range(of: $0, options: .literal) != nil }
