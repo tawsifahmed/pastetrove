@@ -104,6 +104,10 @@ final class Model: ObservableObject {
     private var stale = true
     /// Folded item text for search, made on the first search and kept per item.
     private var searchText: [Int64: String] = [:]
+    /// Folded app names for `app:`, per bundle ID.
+    private var appText: [String: String] = [:]
+    /// The search has a `date:` that names no day, so it matches nothing.
+    @Published private(set) var unknownDate = false
 
     init(store: Store) {
         self.store = store
@@ -239,12 +243,52 @@ final class Model: ObservableObject {
 
     /// In-memory search: every word must appear, case and accents ignored.
     /// Text is folded once per item, so each key press is a plain literal search.
+    /// `app:` and `date:` narrow by where and when an item was copied, so "chrome" in a text never counts as the app.
     private func apply() {
-        let terms = query.split(separator: " ").map { Self.fold(String($0)) }
+        var words: [String] = [], apps: [String] = [], days: [Range<Double>] = []
+        unknownDate = false
+        for term in query.split(separator: " ").map({ Self.fold(String($0)) }) {
+            if term.hasPrefix("app:") {
+                // Nothing after it yet: still typing, so no filter.
+                if term.count > 4 { apps.append(String(term.dropFirst(4))) }
+            } else if term.hasPrefix("date:") {
+                guard term.count > 5 else { continue }
+                let day = Self.day(String(term.dropFirst(5)))
+                unknownDate = unknownDate || day == nil
+                days.append(day ?? 0..<0)
+            } else {
+                words.append(term)
+            }
+        }
         shown = all.filter { item in
-            filter.matches(item) && terms.allSatisfy { searchKey(item).range(of: $0, options: .literal) != nil }
+            filter.matches(item)
+                && days.allSatisfy { $0.contains(item.created) }
+                && apps.allSatisfy { appKey(item.app).range(of: $0, options: .literal) != nil }
+                && words.allSatisfy { searchKey(item).range(of: $0, options: .literal) != nil }
         }
         selected = min(selected, max(shown.count - 1, 0))
+    }
+
+    private func appKey(_ app: String?) -> String {
+        if let hit = appText[app ?? ""] { return hit }
+        let key = Self.fold(Cache.appName(app))
+        appText[app ?? ""] = key
+        return key
+    }
+
+    /// The day `date:` names, start included and end not: today, yesterday, or a weekday in the last week (today if it is that day).
+    /// The start of a name is enough: "yest", "mon".
+    static func day(_ name: String, now: Date = Date()) -> Range<Double>? {
+        let names = ["today", "yesterday", "sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
+        guard let index = names.firstIndex(where: { $0.hasPrefix(name) }) else { return nil }
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: now)
+        // Weekdays count from Sunday = 1, as Calendar does.
+        let back = index < 2 ? index : (calendar.component(.weekday, from: today) - (index - 1) + 7) % 7
+        guard let start = calendar.date(byAdding: .day, value: -back, to: today),
+              let end = calendar.date(byAdding: .day, value: 1, to: start)
+        else { return nil }
+        return start.timeIntervalSince1970..<end.timeIntervalSince1970
     }
 
     private func searchKey(_ item: Item) -> String {

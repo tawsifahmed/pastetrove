@@ -493,3 +493,60 @@ private func diskBytes(_ dir: URL) throws -> Data {
     try FileManager.default.removeItem(at: dir.appendingPathComponent("history.key"))
     #expect(throws: (any Error).self) { try Store(directory: dir) }
 }
+
+@Test func searchNarrowsByAppAndDate() throws {
+    let store = try Store(directory: tempDir())
+    let day = 86_400.0
+    func copy(_ text: String, app: String?, daysAgo: Double) throws {
+        store.save(Capture(kind: .text, text: text, key: Data(text.utf8), reps: [("public.utf8-plain-text", Data(text.utf8))]),
+                   app: app, limit: 100, imageLimit: 10)
+        // Moved back in time the way undo puts an item back: the same row, another date.
+        let id = try #require(store.items().first { $0.text == text }?.id)
+        let saved = try #require(store.snapshot(id))
+        var row = saved.row
+        row[6] = Calendar.current.startOfDay(for: Date()).timeIntervalSince1970 + 3600 - daysAgo * day
+        store.delete(id)
+        #expect(store.restore(Store.Deleted(row: row, reps: saved.reps)))
+    }
+    try copy("open the terminal", app: "com.apple.Safari", daysAgo: 0)
+    try copy("git status", app: "com.apple.Terminal", daysAgo: 0)
+    try copy("ls -la", app: "com.apple.Terminal", daysAgo: 1)
+    try copy("photo from the phone", app: Monitor.remote, daysAgo: 3)
+    let model = Model(store: store)
+    model.open()
+    func search(_ query: String) -> [String] {
+        model.query = query
+        return model.shown.map(\.text).sorted()
+    }
+
+    // A word in the text is not the app: only app: means the app.
+    #expect(search("terminal") == ["open the terminal"])
+    #expect(search("app:terminal") == ["git status", "ls -la"])
+    #expect(search("App:TERM date:today") == ["git status"])
+    #expect(search("date:yest") == ["ls -la"])
+    #expect(search("app:other") == ["photo from the phone"])
+    #expect(search("app:safari terminal") == ["open the terminal"])
+    // Still typing: no filter yet.
+    #expect(search("app:").count == 4 && search("date:").count == 4 && !model.unknownDate)
+    // A date that names no day matches nothing, and says so.
+    #expect(search("date:soon").isEmpty && model.unknownDate)
+    #expect(search("git").count == 1 && !model.unknownDate)
+}
+
+@Test func dateNamesTodayYesterdayAndTheLastWeek() throws {
+    // Wednesday 2026-11-25, midday.
+    let calendar = Calendar.current
+    let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 25, hour: 12)))
+    func start(_ name: String) -> DateComponents? {
+        Model.day(name, now: now).map { calendar.dateComponents([.month, .day, .hour], from: Date(timeIntervalSince1970: $0.lowerBound)) }
+    }
+    #expect(start("today") == DateComponents(month: 11, day: 25, hour: 0))
+    #expect(start("y") == DateComponents(month: 11, day: 24, hour: 0))
+    #expect(start("wed") == DateComponents(month: 11, day: 25, hour: 0))
+    #expect(start("thursday") == DateComponents(month: 11, day: 19, hour: 0))
+    #expect(start("mon") == DateComponents(month: 11, day: 23, hour: 0))
+    #expect(start("sun") == DateComponents(month: 11, day: 22, hour: 0))
+    #expect(start("soon") == nil)
+    let today = try #require(Model.day("today", now: now))
+    #expect(today.upperBound - today.lowerBound == 86_400)
+}

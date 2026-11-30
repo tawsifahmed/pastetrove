@@ -71,6 +71,8 @@ PasteTrove also turns on **Launch at login**, so your history is ready after a r
 
 Click the **P** in the menu bar, or press **⌃⌘/** (you can change it in Settings). Type to search, press **⏎** to paste.
 
+Search narrows by where and when you copied, too: `app:chrome` keeps copies made in Chrome, `date:yesterday` keeps yesterday's (also `today` or a weekday such as `date:monday`; the start of a word is enough). Mix them with words: `app:terminal date:today git`.
+
 When you copy something, PasteTrove plays a short sound and the menu bar icon flips. You can turn off the sound in Settings.
 
 When a new version is ready, the item count at the bottom of the panel turns into an **Update to …** button.
@@ -101,7 +103,7 @@ PasteTrove recognizes **code** (terminal commands, source code, JSON, SQL), **Ma
 
 | Key | Action |
 |---|---|
-| Type | Search (every word must match; words inside images count too) |
+| Type | Search (every word must match; words inside images count too; `app:` and `date:` narrow by app and day) |
 | ↑ ↓, ⌃N ⌃P | Move the selection (← → also move in Grid View) |
 | ⌘↑ ⌘↓, Page Up / Page Down | Jump to the top or bottom, move by 10 |
 | ⏎ | Paste |
