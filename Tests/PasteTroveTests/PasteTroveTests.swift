@@ -91,7 +91,8 @@ func age(seconds: Double, label: String) {
 @MainActor @Test func aCopyFromAnotherDeviceIsReadWithoutFreezingTheApp() async throws {
     let pasteboard = NSPasteboard(name: .init("pastetrove-test-\(UUID().uuidString)"))
     defer { pasteboard.releaseGlobally() }
-    let monitor = Monitor(store: try Store(directory: URL(fileURLWithPath: NSTemporaryDirectory() + "pastetrove-test-\(UUID().uuidString)")), pasteboard: pasteboard)
+    let store = try Store(directory: URL(fileURLWithPath: NSTemporaryDirectory() + "pastetrove-test-\(UUID().uuidString)"))
+    let monitor = Monitor(store: store, pasteboard: pasteboard)
     var saved: [String] = []
     monitor.onCapture = { saved.append($0.text) }
     func copy(_ text: String, remote: Bool) {
@@ -109,12 +110,15 @@ func age(seconds: Double, label: String) {
     #expect(saved.isEmpty)
     try await waitFor(1)
     #expect(saved == ["copied on the phone"])
+    // Labelled as from another device, not as the app that happened to be in front.
+    #expect(store.items().first?.app == Monitor.remote && Cache.appName(Monitor.remote) == "Other Device")
     // A copy made while the phone's is still read waits for it, and the stale phone copy is dropped.
     copy("copied on the phone again", remote: true)
     copy("copied on the Mac", remote: false)
     #expect(saved.count == 1)
     try await waitFor(2)
     #expect(saved == ["copied on the phone", "copied on the Mac"])
+    #expect(store.items().first?.app != Monitor.remote)
 }
 
 @Test func hugeImagesAreSkippedWithoutDecoding() throws {
