@@ -69,7 +69,8 @@ func age(seconds: Double, label: String) {
 @Test func keepsThePictureNotAnotherAppsTempFile() throws {
     let pasteboard = NSPasteboard(name: .init("pastetrove-test-\(UUID().uuidString)"))
     defer { pasteboard.releaseGlobally() }
-    let monitor = Monitor(store: try Store(directory: URL(fileURLWithPath: NSTemporaryDirectory() + "pastetrove-test-\(UUID().uuidString)")), pasteboard: pasteboard)
+    let store = try Store(directory: URL(fileURLWithPath: NSTemporaryDirectory() + "pastetrove-test-\(UUID().uuidString)"))
+    let monitor = Monitor(store: store, pasteboard: pasteboard)
     let pixel = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 2, pixelsHigh: 2, bitsPerSample: 8, samplesPerPixel: 4,
                                  hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
     let png = try #require(pixel.representation(using: .png, properties: [:]))
@@ -91,6 +92,16 @@ func age(seconds: Double, label: String) {
     #expect(copy(iPhone, image: false, remote: true) == nil)
     #expect(copy(iPhone, image: true, remote: true) == .image)
     #expect(copy("/private/tmp/pastetrove-test-photo.jpg", image: false, remote: true) == .file)
+    // When macOS lets PasteTrove read the phone's file, the photo is kept as its own JPEG and pastes as one.
+    let readable = URL(fileURLWithPath: NSTemporaryDirectory() + "pastetrove-test-\(UUID().uuidString).jpeg")
+    try #require(pixel.representation(using: .jpeg, properties: [:])).write(to: readable)
+    defer { try? FileManager.default.removeItem(at: readable) }
+    #expect(copy(readable.path, image: false, remote: true) == .image)
+    let photo = try #require(monitor.read(pasteboard.types?.map(\.rawValue) ?? []))
+    #expect(photo.reps.first?.0 == "public.jpeg")
+    store.save(photo, app: nil, limit: 100, imageLimit: 100)
+    monitor.write(try #require(store.items().first), plain: false)
+    #expect(pasteboard.data(forType: .init("public.jpeg")) != nil && store.picture(store.items()[0].id) != nil)
 }
 
 @Test func hugeImagesAreSkippedWithoutDecoding() throws {
