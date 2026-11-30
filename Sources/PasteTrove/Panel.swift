@@ -439,8 +439,9 @@ struct PanelView: View {
                 Image(systemName: "doc.on.doc").font(.system(size: 38)).foregroundStyle(.tertiary)
                 Text(model.query.isEmpty ? "No Clips Yet" : "No Matches").font(.headline).foregroundStyle(.secondary)
                 Text(model.query.isEmpty ? "Copied items will appear here."
+                     : model.unknownDate ? "date: takes today, yesterday or a weekday, like date:monday."
                      : model.reading > 0 ? "Still reading \(counted(model.reading, "image")). Matches may appear."
-                     : "Try other words or another filter.")
+                     : "Try other words, or narrow with app:chrome or date:yesterday.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
