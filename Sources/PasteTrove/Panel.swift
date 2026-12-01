@@ -245,7 +245,7 @@ final class PanelController: NSObject, NSWindowDelegate {
         if model.editing != nil {
             switch key {
             case kVK_Escape:
-                model.cancelEdit()
+                model.endEdit()
             case kVK_ANSI_S where command:
                 model.saveEdit()
             case kVK_Return where command, kVK_ANSI_KeypadEnter where command:
@@ -412,9 +412,11 @@ struct PanelView: View {
     /// The same keys as buttons: esc, ⌘S and ⌘⏎ are handled with the panel's other keys.
     private var editFooter: some View {
         HStack(spacing: 8) {
-            Text("Saves as plain text").foregroundStyle(.secondary).lineLimit(1)
+            Text(model.saveFailed ? "Couldn't save" : "Saves as plain text")
+                .foregroundStyle(model.saveFailed ? Color.red : Color.secondary)
+                .lineLimit(1)
             Spacer()
-            Button { model.cancelEdit() } label: { keyLabel("Cancel", "esc") }
+            Button { model.endEdit() } label: { keyLabel("Cancel", "esc") }
             Button { model.saveEdit() } label: { keyLabel("Save", "⌘S") }
                 .disabled(!model.canSaveEdit)
             Button { if let item = model.saveEdit() { pick(item, .paste) } } label: { keyLabel("Save & Paste", "⌘⏎") }

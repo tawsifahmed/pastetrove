@@ -285,6 +285,8 @@ final class Store {
         let style = clip.kind == .text ? TextStyle(clip.text) : .plain
         guard query("UPDATE items SET hash = ?, kind = ?, style = ?, text = ? WHERE id = ?",
                     [hash, clip.kind.rawValue, style.rawValue, seal(Data(clip.text.prefix(2000).utf8)), id]),
+              // The item may be gone meanwhile (trimmed by new copies): nothing to replace.
+              sqlite3_changes(db) == 1,
               query("DELETE FROM reps WHERE item_id = ?", [id])
         else { rollback(); return false }
         for (type, data) in clip.reps {

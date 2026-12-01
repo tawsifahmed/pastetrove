@@ -108,9 +108,19 @@ final class Model: ObservableObject {
     private var appText: [String: String] = [:]
     /// The search has a `date:` that names no day, so it matches nothing.
     @Published private(set) var unknownDate = false
-    /// The text open in the editor, and its words so far. Nil while the list shows.
+    /// The text open in the editor. Nil while the list shows.
     @Published private(set) var editing: Item?
-    @Published var draft = ""
+    /// The words being edited. Not published, so typing redraws nothing; only a change of `canSaveEdit` does.
+    var draft = "" {
+        didSet {
+            // Stops at the first letter, so a long text costs nothing per key press.
+            let can = draft.contains { !$0.isWhitespace }
+            if can != canSaveEdit { canSaveEdit = can }
+        }
+    }
+    @Published private(set) var canSaveEdit = false
+    /// The last save failed; the words stay in the editor.
+    @Published private(set) var saveFailed = false
     private var original = ""
 
     init(store: Store) {
@@ -161,7 +171,7 @@ final class Model: ObservableObject {
 
     func close() {
         isOpen = false
-        editing = nil
+        endEdit()
         undoArmed = false
         queue = []
     }
@@ -245,16 +255,17 @@ final class Model: ObservableObject {
         original = store.data(item.id, type: NSPasteboard.PasteboardType.string.rawValue)
             .map { String(decoding: $0, as: UTF8.self) } ?? item.text
         draft = original
+        saveFailed = false
         queue = []
         editing = item
     }
 
-    func cancelEdit() {
+    /// Closes the editor and forgets the words, so no copy of them stays in memory.
+    func endEdit() {
         editing = nil
+        draft = ""
+        original = ""
     }
-
-    /// Stops at the first letter, so a long text costs nothing per key press.
-    var canSaveEdit: Bool { draft.contains { !$0.isWhitespace } }
 
     /// Saves the edit as plain text in place and returns the item, ready to paste. Unchanged words write nothing.
     @discardableResult
@@ -264,11 +275,20 @@ final class Model: ObservableObject {
             let reps = [(NSPasteboard.PasteboardType.string.rawValue, Data(draft.utf8))]
             let clip = Capture(kind: Monitor.isLink(draft) ? .link : .text, text: draft, key: Data(draft.utf8), reps: reps)
             // A failed save keeps the editor open, so the words typed are not lost.
-            guard store.replace(item.id, with: clip) else { return nil }
+            guard store.replace(item.id, with: clip) else {
+                saveFailed = true
+                return nil
+            }
             searchText[item.id] = nil
             reload()
+            // A search or filter the new words no longer match would hide the item just saved.
+            if !shown.contains(where: { $0.id == item.id }) {
+                query = ""
+                filter = .all
+            }
+            select(item)
         }
-        editing = nil
+        endEdit()
         return item
     }
 

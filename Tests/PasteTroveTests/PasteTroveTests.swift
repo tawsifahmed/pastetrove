@@ -589,7 +589,7 @@ private func diskBytes(_ dir: URL) throws -> Data {
     // The editor gets all of a long text, not the 2,000 characters the list keeps.
     model.edit(model.shown[2])
     #expect(model.draft == long)
-    model.cancelEdit()
+    model.endEdit()
 
     let item = model.shown[1]
     model.edit(item)
@@ -620,4 +620,36 @@ private func diskBytes(_ dir: URL) throws -> Data {
     model.edit(model.shown[0])
     model.draft = "  \n"
     #expect(model.saveEdit() == nil && model.editing != nil)
+}
+
+@Test func anEditStaysInViewAndAFailedSaveKeepsTheWords() throws {
+    let store = try Store(directory: tempDir())
+    for text in ["meet on monday", "monday standup notes", "newest"] {
+        store.save(Capture(kind: .text, text: text, key: Data(text.utf8), reps: [("public.utf8-plain-text", Data(text.utf8))]),
+                   app: nil, limit: 100, imageLimit: 10)
+    }
+    let model = Model(store: store)
+    model.open()
+
+    // Under a search the new words no longer match, the saved item still shows, selected.
+    model.query = "monday"
+    let item = try #require(model.shown.first { $0.text == "meet on monday" })
+    model.edit(item)
+    model.draft = "let meeting = tuesday()"
+    model.saveEdit()
+    #expect(model.query.isEmpty && model.current?.id == item.id)
+    #expect(model.current?.style == TextStyle("let meeting = tuesday()"))
+    #expect(model.draft.isEmpty)
+
+    // The item is gone meanwhile (trimmed by new copies): the save fails and the words stay.
+    let other = try #require(model.shown.first { $0.text == "monday standup notes" })
+    model.edit(other)
+    model.draft = "standup moved"
+    store.delete(other.id)
+    #expect(model.saveEdit() == nil)
+    #expect(model.saveFailed && model.editing != nil && model.draft == "standup moved")
+
+    // Closing the panel ends the edit and forgets the words.
+    model.close()
+    #expect(model.editing == nil && model.draft.isEmpty)
 }
