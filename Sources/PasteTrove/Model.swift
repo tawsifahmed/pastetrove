@@ -253,7 +253,8 @@ final class Model: ObservableObject {
         editing = nil
     }
 
-    var canSaveEdit: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    /// Stops at the first letter, so a long text costs nothing per key press.
+    var canSaveEdit: Bool { draft.contains { !$0.isWhitespace } }
 
     /// Saves the edit as plain text in place and returns the item, ready to paste. Unchanged words write nothing.
     @discardableResult
