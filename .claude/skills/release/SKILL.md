@@ -15,7 +15,7 @@ Features bump the minor (1.1.0). A fix-only release ends in .5 (1.1.5). The patc
 
 1. `git checkout main && git pull`, then `git checkout -b release/x.y.z`.
 2. `Info.plist`: new version and build number.
-3. `CHANGELOG.md`: a new section on top. One `- **topic:** …` line per user-facing change, plain words (the update dialog and the "updated" notification read these lines; `Updater.topics` takes the bold word). Say if the release is one-way (data a previous version cannot read).
+3. `CHANGELOG.md`: a new `## x.y.z - YYYY-MM-DD` section on top: one summary sentence, then `### Features` and/or `### Fixes` with one `- **topic:** …` line per user-facing change, plain words (the update dialog and the "updated" notification read these lines; `Updater.topics` takes the bold word). Say if the release is one-way (data a previous version cannot read).
 4. `scripts/release.sh`: needs the local signing certificate (`scripts/create-signing-cert.sh` once per Mac). It builds universal, writes `dist/PasteTrove-x.y.z.zip`, `dist/PasteTrove.dmg`, the dSYM, and the zip's sha256 into `Casks/pastetrove.rb`.
 5. Verify:
    - `lipo -archs` on the binary shows `x86_64 arm64`.
@@ -23,7 +23,7 @@ Features bump the minor (1.1.0). A fix-only release ends in .5 (1.1.5). The patc
    - `shasum -a 256` of the zip equals the cask's `sha256`.
    - `swift test` passes.
 6. Commit `Improved: PasteTrove x.y.z`, push, open the PR (template, Impact = what ships), wait for the `test` check.
-7. After the owner's merge: `gh release create vx.y.z --target <merge sha> --title "PasteTrove x.y.z" --notes-file <changelog section> dist/PasteTrove-x.y.z.zip dist/PasteTrove.dmg <dSYM zip>`.
+7. After the owner's merge: `gh release create vx.y.z --target <merge sha> --title "PasteTrove x.y.z" --notes-file <changelog section> dist/PasteTrove-x.y.z.zip dist/PasteTrove.dmg dist/PasteTrove-x.y.z-dSYM.zip`.
 8. Check the Homebrew cask installs the new zip (`brew upgrade --cask` on a tap checkout or `brew fetch` with the sha).
 9. Board: every PR in this release → **Shipped**. Memory or notes: record the tag and merge sha.
 
