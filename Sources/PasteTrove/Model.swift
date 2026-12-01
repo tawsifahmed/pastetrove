@@ -259,13 +259,15 @@ final class Model: ObservableObject {
     @discardableResult
     func saveEdit() -> Item? {
         guard let item = editing, canSaveEdit else { return nil }
+        if draft != original {
+            let reps = [(NSPasteboard.PasteboardType.string.rawValue, Data(draft.utf8))]
+            let clip = Capture(kind: Monitor.isLink(draft) ? .link : .text, text: draft, key: Data(draft.utf8), reps: reps)
+            // A failed save keeps the editor open, so the words typed are not lost.
+            guard store.replace(item.id, with: clip) else { return nil }
+            searchText[item.id] = nil
+            reload()
+        }
         editing = nil
-        guard draft != original else { return item }
-        let reps = [(NSPasteboard.PasteboardType.string.rawValue, Data(draft.utf8))]
-        let clip = Capture(kind: Monitor.isLink(draft) ? .link : .text, text: draft, key: Data(draft.utf8), reps: reps)
-        guard store.replace(item.id, with: clip) else { return nil }
-        searchText[item.id] = nil
-        reload()
         return item
     }
 
