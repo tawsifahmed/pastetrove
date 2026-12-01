@@ -571,3 +571,53 @@ private func diskBytes(_ dir: URL) throws -> Data {
     defer { try? FileManager.default.removeItem(at: hidden) }
     #expect(await Cache.quickLook(hidden) == nil)
 }
+
+@Test func editingChangesTheTextInPlace() throws {
+    let store = try Store(directory: tempDir())
+    func copy(_ text: String, rich: Bool = false) {
+        var reps = [("public.utf8-plain-text", Data(text.utf8))]
+        if rich { reps.append(("public.rtf", Data("{\\rtf1 \(text)}".utf8))) }
+        store.save(Capture(kind: .text, text: text, key: Data(text.utf8), reps: reps), app: "com.apple.Safari", limit: 100, imageLimit: 10)
+    }
+    let long = String(repeating: "word ", count: 600)
+    copy(long)
+    copy("Dear Sam, see you Monday", rich: true)
+    copy("newest copy")
+    let model = Model(store: store)
+    model.open()
+
+    // The editor gets all of a long text, not the 2,000 characters the list keeps.
+    model.edit(model.shown[2])
+    #expect(model.draft == long)
+    model.cancelEdit()
+
+    let item = model.shown[1]
+    model.edit(item)
+    #expect(model.draft == "Dear Sam, see you Monday")
+    model.draft = "Dear Sam, see you Tuesday"
+    #expect(model.saveEdit()?.id == item.id)
+    #expect(model.editing == nil)
+    // Same place and time; the formatting is gone.
+    #expect(model.shown.map(\.text) == ["newest copy", "Dear Sam, see you Tuesday", long.prefix(2000).description])
+    #expect(model.shown[1].created == item.created)
+    #expect(store.reps(item.id).map(\.0) == ["public.utf8-plain-text"])
+
+    // Words that make a link become a link.
+    model.edit(model.shown[1])
+    model.draft = "https://example.com"
+    model.saveEdit()
+    #expect(model.shown[1].kind == .link)
+
+    // The same words as a pinned item: one item is left, still pinned, at the edited item's id.
+    model.togglePin(model.shown[0])
+    model.edit(model.shown[1])
+    model.draft = "newest copy"
+    model.saveEdit()
+    #expect(model.shown.map(\.text) == ["newest copy", long.prefix(2000).description])
+    #expect(model.shown[0].id == item.id && model.shown[0].pinned)
+
+    // Empty words save nothing and the editor stays open.
+    model.edit(model.shown[0])
+    model.draft = "  \n"
+    #expect(model.saveEdit() == nil && model.editing != nil)
+}

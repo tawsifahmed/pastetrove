@@ -241,6 +241,21 @@ final class PanelController: NSObject, NSWindowDelegate {
             return true
         }
 
+        // While editing, keys type into the editor, except cancel, save, and save and paste.
+        if model.editing != nil {
+            switch key {
+            case kVK_Escape:
+                model.cancelEdit()
+            case kVK_ANSI_S where command:
+                model.saveEdit()
+            case kVK_Return where command, kVK_ANSI_KeypadEnter where command:
+                if let item = model.saveEdit() { flashThenPick(item, .paste) }
+            default:
+                return false
+            }
+            return true
+        }
+
         switch key {
         case kVK_Escape:
             if !model.queue.isEmpty { model.queue = [] } else if model.query.isEmpty { hide() } else { model.query = "" }
@@ -294,6 +309,8 @@ final class PanelController: NSObject, NSWindowDelegate {
             model.undoDelete()
         case kVK_ANSI_P:
             model.togglePin()
+        case kVK_ANSI_E:
+            model.edit()
         case kVK_ANSI_L:
             model.cycleLayout()
         case kVK_ANSI_Y:
@@ -351,18 +368,70 @@ struct PanelView: View {
     let togglePreview: () -> Void
     let drag: (Item) -> Void
     @FocusState private var searchFocused: Bool
+    @FocusState private var editorFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            Divider()
-            content.frame(maxWidth: .infinity, maxHeight: .infinity)
-            Divider()
-            footer
+            if let item = model.editing {
+                editHeader(item)
+                Divider()
+                TextEditor(text: $model.draft)
+                    .font(.system(size: 13))
+                    .scrollContentBackground(.hidden)
+                    .padding(8)
+                    .focused($editorFocused)
+                    .onAppear { editorFocused = true }
+                Divider()
+                editFooter
+            } else {
+                header
+                Divider()
+                content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                Divider()
+                footer
+            }
         }
         .panelChrome()
         .onAppear { searchFocused = true }
         .onChange(of: model.opened) { searchFocused = true }
+        .onChange(of: model.editing == nil) { if model.editing == nil { searchFocused = true } }
+    }
+
+    private func editHeader(_ item: Item) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "pencil").foregroundStyle(.secondary)
+            Text("Edit").font(.system(size: 14, weight: .semibold))
+            Text("\(Cache.appName(item.app)) · \(item.age)")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+            Spacer()
+        }
+        .padding(12)
+    }
+
+    /// The same keys as buttons: esc, ⌘S and ⌘⏎ are handled with the panel's other keys.
+    private var editFooter: some View {
+        HStack(spacing: 8) {
+            Text("Saves as plain text").foregroundStyle(.secondary).lineLimit(1)
+            Spacer()
+            Button { model.cancelEdit() } label: { keyLabel("Cancel", "esc") }
+            Button { model.saveEdit() } label: { keyLabel("Save", "⌘S") }
+                .disabled(!model.canSaveEdit)
+            Button { if let item = model.saveEdit() { pick(item, .paste) } } label: { keyLabel("Save & Paste", "⌘⏎") }
+                .buttonStyle(.borderedProminent)
+                .disabled(!model.canSaveEdit)
+        }
+        .font(.system(size: 12))
+        .controlSize(.small)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+    }
+
+    private func keyLabel(_ title: String, _ key: String) -> some View {
+        HStack(spacing: 4) {
+            Text(title)
+            Text(key).opacity(0.6)
+        }
     }
 
     private var header: some View {
@@ -527,6 +596,12 @@ struct PanelView: View {
         Button("Preview") {
             model.select(item)
             togglePreview()
+        }
+        if item.kind == .text || item.kind == .link {
+            Button("Edit") {
+                model.select(item)
+                model.edit(item)
+            }
         }
         Button(item.pinned ? "Unpin" : "Pin") { model.togglePin(item) }
         if item.kind == .link, let url = URL(string: item.text.trimmingCharacters(in: .whitespacesAndNewlines)) {

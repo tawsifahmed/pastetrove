@@ -241,7 +241,7 @@ final class Store {
 
     /// Saves a capture. Copying the same content again moves the old item to the top instead of adding a duplicate.
     func save(_ clip: Capture, app: String?, limit: Int, imageLimit: Int) {
-        let hash = hmac(SHA256.hash(data: Data([UInt8(clip.kind.rawValue)]) + clip.key).map { String(format: "%02x", $0) }.joined())
+        let hash = hash(clip)
         let now = Date().timeIntervalSince1970
         var existing: Int64?
         query("SELECT id FROM items WHERE hash = ?", [hash]) { existing = sqlite3_column_int64($0, 0) }
@@ -261,6 +261,38 @@ final class Store {
         }
         sqlite3_exec(db, "COMMIT", nil, nil, nil)
         trim(limit: limit, imageLimit: imageLimit)
+    }
+
+    private func hash(_ clip: Capture) -> String {
+        hmac(SHA256.hash(data: Data([UInt8(clip.kind.rawValue)]) + clip.key).map { String(format: "%02x", $0) }.joined())
+    }
+
+    /// Replaces an item's content in place: it keeps its place, time and pin, and its old formats go.
+    /// The same content saved as another item is merged into this one, so history never holds it twice.
+    @discardableResult
+    func replace(_ id: Int64, with clip: Capture) -> Bool {
+        let hash = hash(clip)
+        var other: (id: Int64, pinned: Bool)?
+        query("SELECT id, pinned FROM items WHERE hash = ? AND id != ?", [hash, id]) {
+            other = (sqlite3_column_int64($0, 0), sqlite3_column_int($0, 1) != 0)
+        }
+        sqlite3_exec(db, "BEGIN", nil, nil, nil)
+        if let other {
+            guard query("DELETE FROM items WHERE id = ?", [other.id]),
+                  !other.pinned || query("UPDATE items SET pinned = 1 WHERE id = ?", [id])
+            else { rollback(); return false }
+        }
+        let style = clip.kind == .text ? TextStyle(clip.text) : .plain
+        guard query("UPDATE items SET hash = ?, kind = ?, style = ?, text = ? WHERE id = ?",
+                    [hash, clip.kind.rawValue, style.rawValue, seal(Data(clip.text.prefix(2000).utf8)), id]),
+              query("DELETE FROM reps WHERE item_id = ?", [id])
+        else { rollback(); return false }
+        for (type, data) in clip.reps {
+            guard query("INSERT INTO reps (item_id, type, data) VALUES (?, ?, ?)", [id, type, seal(data)]) else { rollback(); return false }
+        }
+        sqlite3_exec(db, "COMMIT", nil, nil, nil)
+        checkpoint()
+        return true
     }
 
     private func rollback() {

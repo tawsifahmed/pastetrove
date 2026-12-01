@@ -108,6 +108,10 @@ final class Model: ObservableObject {
     private var appText: [String: String] = [:]
     /// The search has a `date:` that names no day, so it matches nothing.
     @Published private(set) var unknownDate = false
+    /// The text open in the editor, and its words so far. Nil while the list shows.
+    @Published private(set) var editing: Item?
+    @Published var draft = ""
+    private var original = ""
 
     init(store: Store) {
         self.store = store
@@ -157,6 +161,7 @@ final class Model: ObservableObject {
 
     func close() {
         isOpen = false
+        editing = nil
         undoArmed = false
         queue = []
     }
@@ -232,6 +237,36 @@ final class Model: ObservableObject {
             if let id = deleted.row.first as? Int64 { selected = shown.firstIndex { $0.id == id } ?? selected }
         }
         undoArmed = !trash.isEmpty
+    }
+
+    /// Opens the selected text or link in the editor, with all of its words, not only the 2,000 the list keeps.
+    func edit(_ item: Item? = nil) {
+        guard let item = item ?? current, item.kind == .text || item.kind == .link else { return }
+        original = store.data(item.id, type: NSPasteboard.PasteboardType.string.rawValue)
+            .map { String(decoding: $0, as: UTF8.self) } ?? item.text
+        draft = original
+        queue = []
+        editing = item
+    }
+
+    func cancelEdit() {
+        editing = nil
+    }
+
+    var canSaveEdit: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    /// Saves the edit as plain text in place and returns the item, ready to paste. Unchanged words write nothing.
+    @discardableResult
+    func saveEdit() -> Item? {
+        guard let item = editing, canSaveEdit else { return nil }
+        editing = nil
+        guard draft != original else { return item }
+        let reps = [(NSPasteboard.PasteboardType.string.rawValue, Data(draft.utf8))]
+        let clip = Capture(kind: Monitor.isLink(draft) ? .link : .text, text: draft, key: Data(draft.utf8), reps: reps)
+        guard store.replace(item.id, with: clip) else { return nil }
+        searchText[item.id] = nil
+        reload()
+        return item
     }
 
     func togglePin(_ item: Item? = nil) {
