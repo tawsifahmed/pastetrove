@@ -255,6 +255,8 @@ struct ZoomImage: NSViewRepresentable {
         scroll.hasHorizontalScroller = true
         scroll.autohidesScrollers = true
         scroll.allowsMagnification = true
+        // A zoomed image moves any way you swipe, diagonals too, not only along one axis at a time.
+        scroll.usesPredominantAxisScrolling = false
         let view = FirstClickImageView()
         view.imageScaling = .scaleProportionallyUpOrDown
         scroll.documentView = view
