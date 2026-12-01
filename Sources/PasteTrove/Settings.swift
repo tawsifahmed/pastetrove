@@ -56,6 +56,12 @@ enum Settings {
         set { defaults.set(newValue, forKey: "showCopied") }
     }
 
+    /// Copies that are just an API key, access token or private key are not saved.
+    static var skipSecrets: Bool {
+        get { defaults.object(forKey: "skipSecrets") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "skipSecrets") }
+    }
+
     static var playSound: Bool {
         get { defaults.object(forKey: "playSound") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "playSound") }
@@ -216,6 +222,9 @@ final class SettingsController: NSObject, ObservableObject, NSWindowDelegate {
     }
     @Published var showCopied = Settings.showCopied {
         didSet { Settings.showCopied = showCopied }
+    }
+    @Published var skipSecrets = Settings.skipSecrets {
+        didSet { Settings.skipSecrets = skipSecrets }
     }
     @Published var playSound = Settings.playSound {
         didSet { Settings.playSound = playSound }
@@ -481,6 +490,12 @@ struct PrivacySettings: View {
                 } label: {
                     Text("History on this Mac")
                     Text("Backups and copies of the file can't be read. Deleted items are wiped from the file.")
+                }
+            }
+            Section {
+                Toggle(isOn: $model.skipSecrets) {
+                    Text("Skip keys and tokens")
+                    Text("API keys, access tokens and private keys are never saved. Paste still works.")
                 }
             }
             Section {

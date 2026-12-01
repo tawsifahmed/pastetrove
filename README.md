@@ -163,6 +163,7 @@ Found a problem or have an idea? Choose **Send Feedback…** in the gear menu, o
 
 - PasteTrove ignores items that password managers mark as secret or temporary ([nspasteboard.org](http://nspasteboard.org) markers, used by 1Password, Bitwarden, KeePassXC and others).
 - Copies made in the apps under **Settings → Privacy → Ignored Apps** are never saved.
+- A copy that is only an API key, access token or private key (GitHub, GitLab, OpenAI, Anthropic, AWS, Slack, Stripe, Google, npm, Hugging Face, SendGrid, JWT, SSH/PGP keys) is not saved. Paste still works. A key inside longer text is saved as usual, and keys saved before are not removed. Turn it off in **Settings → Privacy → Skip keys and tokens**.
 - A copied image file gets its thumbnail when you copy it. After that, the list shows files by their type and that thumbnail, so PasteTrove never opens files in Desktop, Documents, Downloads, iCloud Drive or other disks just to draw the list. Only the large preview reads the file, when you open it.
 - History is stored in `~/Library/Application Support/PasteTrove/history.sqlite`, encrypted (AES-GCM). Its key is `history.key` in the same folder: readable only by you and excluded from Time Machine, so backups and copies of the history can't be read. Deleted and cleared items are wiped from the file, not only hidden. Delete that folder to remove all history.
 
