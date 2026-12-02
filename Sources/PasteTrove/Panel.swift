@@ -226,8 +226,9 @@ final class PanelController: NSObject, NSWindowDelegate {
     }
 
     /// While editing, keys type into the editor, except cancel, save, and save and paste.
-    private func handleEditing(_ key: Int, command: Bool) -> Bool {
-        switch key {
+    private func handleEditing(_ event: NSEvent) -> Bool {
+        let command = event.modifierFlags.contains(.command)
+        switch Int(event.keyCode) {
         case kVK_Escape:
             model.endEdit()
         case kVK_ANSI_S where command:
@@ -256,7 +257,7 @@ final class PanelController: NSObject, NSWindowDelegate {
             return true
         }
 
-        if model.editing != nil { return handleEditing(key, command: command) }
+        if model.editing != nil { return handleEditing(event) }
 
         switch key {
         case kVK_Escape:
@@ -300,32 +301,33 @@ final class PanelController: NSObject, NSWindowDelegate {
             model.move(key == kVK_ANSI_N ? model.columns : -model.columns)
             return true
         }
-        return command && handleCommand(key, shift: shift)
+        return command && handleCommand(event)
+    }
+
+    /// ⌘ shortcuts that each run one action.
+    private var commandActions: [Int: () -> Void] {
+        [kVK_ANSI_P: { self.model.togglePin() }, kVK_ANSI_E: { self.model.edit() }, kVK_ANSI_L: { self.model.cycleLayout() },
+         kVK_ANSI_Y: { self.togglePreview() }, kVK_ANSI_Comma: { self.run(.settings) }]
     }
 
     /// ⌘ plus a key.
-    private func handleCommand(_ key: Int, shift: Bool) -> Bool {
+    private func handleCommand(_ event: NSEvent) -> Bool {
+        let key = Int(event.keyCode)
+        if let action = commandActions[key] {
+            action()
+            return true
+        }
         switch key {
         case kVK_ANSI_C:
             return copySelected()
-        case kVK_ANSI_Z where !shift && model.canUndoDelete:
+        case kVK_ANSI_Z where !event.modifierFlags.contains(.shift) && model.canUndoDelete:
             model.undoDelete()
-        case kVK_ANSI_P:
-            model.togglePin()
-        case kVK_ANSI_E:
-            model.edit()
-        case kVK_ANSI_L:
-            model.cycleLayout()
-        case kVK_ANSI_Y:
-            togglePreview()
+            return true
         case kVK_ANSI_Equal, kVK_ANSI_Minus:
             return preview.zoom(in: key == kVK_ANSI_Equal)
-        case kVK_ANSI_Comma:
-            run(.settings)
         default:
-            return pickNumber(key, shift: shift)
+            return pickNumber(event)
         }
-        return true
     }
 
     /// Text selected in the search field copies as usual; otherwise ⌘C copies the selected item.
@@ -337,8 +339,9 @@ final class PanelController: NSObject, NSWindowDelegate {
     }
 
     /// ⌘1…⌘9 and ⌘0 pick one of the first ten visible items.
-    private func pickNumber(_ key: Int, shift: Bool) -> Bool {
-        guard let number = Self.digits[key] else { return false }
+    private func pickNumber(_ event: NSEvent) -> Bool {
+        guard let number = Self.digits[Int(event.keyCode)] else { return false }
+        let shift = event.modifierFlags.contains(.shift)
         let index = model.firstVisible + number - 1
         guard model.shown.indices.contains(index) else { return true }
         if Settings.multiPaste { model.toggleQueued(model.shown[index]) } else { flashThenPick(model.shown[index], shift ? .plain : .paste) }
