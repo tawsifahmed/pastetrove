@@ -73,7 +73,7 @@ enum TextStyle: Int {
         return matches(keywordPattern, text) || text.contains("\n    ") || text.contains("\n\t")
     }
 
-    private static func matches(_ pattern: NSRegularExpression, _ text: String) -> Bool {
+    static func matches(_ pattern: NSRegularExpression, _ text: String) -> Bool {
         pattern.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
     }
 }

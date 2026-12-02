@@ -82,26 +82,29 @@ final class Monitor {
         types.contains(where: ignored.contains) || app.map(Settings.ignoredApps.contains) == true
     }
 
+    /// API keys, access tokens and private keys in known formats, copied on their own. A key inside other text is not one.
+    static func isSecret(_ text: String) -> Bool {
+        TextStyle.matches(secretPattern, text.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    private static let secretPattern = try! NSRegularExpression(pattern: #"\A(?:"# + [
+        #"gh[pousr]_[A-Za-z0-9]{36,255}"#, #"github_pat_[A-Za-z0-9_]{60,255}"#, #"sk-(?=[A-Za-z_-]*[0-9])[A-Za-z0-9_-]{32,}"#,
+        #"(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{24,}"#, #"(?:AKIA|ASIA)[0-9A-Z]{16}"#, #"xox[abprs]-[A-Za-z0-9-]{10,}"#,
+        #"AIza[0-9A-Za-z_-]{35}"#, #"glpat-[A-Za-z0-9_-]{20,}"#, #"npm_[A-Za-z0-9]{36}"#, #"hf_[A-Za-z0-9]{34,}"#,
+        #"SG\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{43}"#, #"(?i:bearer\s+)?eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"#,
+        #"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----(?:(?!-----)[\s\S])+-----END (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----"#,
+    ].joined(separator: "|") + #")\z"#)
+
     func read(_ types: [String]) -> Capture? {
         if let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
            !urls.isEmpty {
-            // A file in another app's private folder is its temporary copy (Telegram does this for photos):
-            // it gets deleted later and macOS blocks reading it, so keep the picture itself when there is one.
-            if urls.contains(where: { Cache.isOtherAppData($0.path) }), let image = readImage() { return image }
-            // A photo copied on an iPhone arrives only as such a file, which macOS deletes at the next copy from the phone.
-            // A link to it would soon break, so keep the photo itself when macOS lets PasteTrove read it (Full Disk Access).
-            if types.contains(Self.remote), urls.allSatisfy({ Cache.isOtherAppData($0.path) }) {
-                return urls.count == 1 ? Self.photo(urls[0]) : nil
-            }
-            let list = Data(urls.map(\.absoluteString).joined(separator: "\n").utf8)
-            var reps = [(Self.fileList, list)]
-            // Made now, while you are copying it, so lists never open the file again later.
-            if urls.count == 1, let thumbnail = Self.thumbnail(of: urls[0]) { reps.append((Store.thumbnailType, thumbnail)) }
-            return Capture(kind: .file, text: urls.map(\.path).joined(separator: "\n"), key: list, reps: reps)
+            return files(urls, types)
         }
         if let string = pasteboard.string(forType: .string),
            string.utf8.count < Self.maxSize,
            !string.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            // A key or token copied on its own stays out of history; the paste itself still works.
+            if Settings.skipSecrets, string.utf8.count <= 10_000, Self.isSecret(string) { return nil }
             var reps = [(NSPasteboard.PasteboardType.string.rawValue, Data(string.utf8))]
             for type in [NSPasteboard.PasteboardType.rtf, .html] where types.contains(type.rawValue) {
                 if let data = pasteboard.data(forType: type), data.count < 5_000_000 {
@@ -111,6 +114,22 @@ final class Monitor {
             return Capture(kind: Self.isLink(string) ? .link : .text, text: string, key: Data(string.utf8), reps: reps)
         }
         return readImage()
+    }
+
+    private func files(_ urls: [URL], _ types: [String]) -> Capture? {
+        // A file in another app's private folder is its temporary copy (Telegram does this for photos):
+        // it gets deleted later and macOS blocks reading it, so keep the picture itself when there is one.
+        if urls.contains(where: { Cache.isOtherAppData($0.path) }), let image = readImage() { return image }
+        // A photo copied on an iPhone arrives only as such a file, which macOS deletes at the next copy from the phone.
+        // A link to it would soon break, so keep the photo itself when macOS lets PasteTrove read it (Full Disk Access).
+        if types.contains(Self.remote), urls.allSatisfy({ Cache.isOtherAppData($0.path) }) {
+            return urls.count == 1 ? Self.photo(urls[0]) : nil
+        }
+        let list = Data(urls.map(\.absoluteString).joined(separator: "\n").utf8)
+        var reps = [(Self.fileList, list)]
+        // Made now, while you are copying it, so lists never open the file again later.
+        if urls.count == 1, let thumbnail = Self.thumbnail(of: urls[0]) { reps.append((Store.thumbnailType, thumbnail)) }
+        return Capture(kind: .file, text: urls.map(\.path).joined(separator: "\n"), key: list, reps: reps)
     }
 
     private func readImage() -> Capture? {
