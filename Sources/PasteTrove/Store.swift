@@ -241,7 +241,7 @@ final class Store {
 
     /// Saves a capture. Copying the same content again moves the old item to the top instead of adding a duplicate.
     func save(_ clip: Capture, app: String?, limit: Int, imageLimit: Int) {
-        let hash = hmac(SHA256.hash(data: Data([UInt8(clip.kind.rawValue)]) + clip.key).map { String(format: "%02x", $0) }.joined())
+        let hash = hash(clip)
         let now = Date().timeIntervalSince1970
         var existing: Int64?
         query("SELECT id FROM items WHERE hash = ?", [hash]) { existing = sqlite3_column_int64($0, 0) }
@@ -255,12 +255,48 @@ final class Store {
         guard query("INSERT INTO items (hash, kind, style, text, app, created) VALUES (?, ?, ?, ?, ?, ?)",
                     [hash, clip.kind.rawValue, style.rawValue, seal(Data(clip.text.prefix(2000).utf8)), app, now])
         else { return rollback() }
-        let id = sqlite3_last_insert_rowid(db)
-        for (type, data) in clip.reps {
-            guard query("INSERT INTO reps (item_id, type, data) VALUES (?, ?, ?)", [id, type, seal(data)]) else { return rollback() }
-        }
+        guard insertReps(sqlite3_last_insert_rowid(db), clip.reps) else { return rollback() }
         sqlite3_exec(db, "COMMIT", nil, nil, nil)
         trim(limit: limit, imageLimit: imageLimit)
+    }
+
+    private func hash(_ clip: Capture) -> String {
+        hmac(SHA256.hash(data: Data([UInt8(clip.kind.rawValue)]) + clip.key).map { String(format: "%02x", $0) }.joined())
+    }
+
+    /// Replaces an item's content in place: it keeps its place, time and pin, and its old formats go.
+    /// The same content saved as another item is merged into this one, so history never holds it twice.
+    @discardableResult
+    func replace(_ id: Int64, with clip: Capture) -> Bool {
+        let hash = hash(clip)
+        let style = clip.kind == .text ? TextStyle(clip.text) : .plain
+        sqlite3_exec(db, "BEGIN", nil, nil, nil)
+        guard mergeDuplicate(hash, into: id),
+              query("UPDATE items SET hash = ?, kind = ?, style = ?, text = ? WHERE id = ?",
+                    [hash, clip.kind.rawValue, style.rawValue, seal(Data(clip.text.prefix(2000).utf8)), id]),
+              // The item may be gone meanwhile (trimmed by new copies): nothing to replace.
+              sqlite3_changes(db) == 1,
+              query("DELETE FROM reps WHERE item_id = ?", [id]),
+              insertReps(id, clip.reps)
+        else { rollback(); return false }
+        sqlite3_exec(db, "COMMIT", nil, nil, nil)
+        checkpoint()
+        return true
+    }
+
+    /// Removes another item that holds the same content; its pin moves to `id`.
+    private func mergeDuplicate(_ hash: String, into id: Int64) -> Bool {
+        var other: (id: Int64, pinned: Bool)?
+        query("SELECT id, pinned FROM items WHERE hash = ? AND id != ?", [hash, id]) {
+            other = (sqlite3_column_int64($0, 0), sqlite3_column_int($0, 1) != 0)
+        }
+        guard let other else { return true }
+        return query("DELETE FROM items WHERE id = ?", [other.id]) && (!other.pinned || query("UPDATE items SET pinned = 1 WHERE id = ?", [id]))
+    }
+
+    /// Writes an item's formats; false at the first one that fails.
+    private func insertReps(_ id: Int64, _ reps: [(String, Data)]) -> Bool {
+        reps.allSatisfy { query("INSERT INTO reps (item_id, type, data) VALUES (?, ?, ?)", [id, $0.0, seal($0.1)]) }
     }
 
     private func rollback() {
