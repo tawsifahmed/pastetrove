@@ -130,6 +130,12 @@ enum Cache {
         return image
     }
 
+    /// An edited text keeps its id, so its cached words and counts are dropped.
+    static func forgetText(_ id: Int64) {
+        texts.removeObject(forKey: NSNumber(value: id))
+        sizes.removeObject(forKey: NSNumber(value: id))
+    }
+
     static func fullText(_ item: Item, store: Store) -> String {
         let key = NSNumber(value: item.id)
         if let hit = texts.object(forKey: key) { return hit as String }

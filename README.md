@@ -87,6 +87,8 @@ Pick a layout from the button in the bottom-left corner of the panel, or press �
 | Rich List | Source app, age, and up to 5 lines of text or a large image. |
 | Grid View | Cards in two columns. Best for screenshots and images. |
 
+Press **⌘E** to fix a text or link before you paste it: a typo, a date, a name. The edit changes the item in place, as plain text, and it keeps its place in the list. **⌘⏎** saves and pastes.
+
 Press **Space** (with an empty search field) or **⌘Y** to open a large preview beside the panel. Images zoom like in Preview: pinch, double-click, or ⌘+ and ⌘−; swipe with two fingers to move around a zoomed image.
 
 <p align="center">
@@ -115,13 +117,14 @@ PasteTrove recognizes **code** (terminal commands, source code, JSON, SQL), **Ma
 | ⌘+, ⌘− | Zoom the image in the preview |
 | ⇥ / ⇧⇥ | Next / previous filter |
 | ⌘P | Pin or unpin. Pinned items stay at the top and are never removed. |
+| ⌘E | Edit a text or link before pasting. ⌘S saves, ⌘⏎ saves and pastes, esc cancels. |
 | ⌘⌫ | Delete the item |
 | ⌘Z | Bring back the last deleted item (the last 20, while PasteTrove runs) |
 | ⌘L | Next layout |
 | ⌘, | Settings |
 | esc | Clear the search, then close |
 
-Click an item to select it, double-click to paste. Drag an item into any app, document or Finder window to drop it there; a picked item from **Paste several at once** brings all picked items along, in order. Right-click an item for Paste, Paste as Plain Text, Copy, Preview, Pin, Open Link, Show in Finder and Delete.
+Click an item to select it, double-click to paste. Drag an item into any app, document or Finder window to drop it there; a picked item from **Paste several at once** brings all picked items along, in order. Right-click an item for Paste, Paste as Plain Text, Copy, Preview, Edit, Pin, Open Link, Show in Finder and Delete.
 
 The gear menu has About, Settings, Pause Recording, Send Feedback, Check for Updates, Clear History and Quit. Right-click the menu bar icon for the same menu.
 

@@ -76,7 +76,8 @@ final class Updater: NSObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in self?.checkIfDue() }
     }
 
-    /// The first launch after an update says so in a notification, with what's new; clicking it opens the release notes.
+    /// The first launch after an update says so in a notification, with what's new. Clicking it opens the list of
+    /// releases, newest first, so news from versions skipped on the way (or by `brew upgrade`) is there too.
     private func announceUpdate() {
         let last = UserDefaults.standard.string(forKey: "lastRunVersion")
         UserDefaults.standard.set(Self.current, forKey: "lastRunVersion")
@@ -88,7 +89,7 @@ final class Updater: NSObject {
         let content = UNMutableNotificationContent()
         content.title = "PasteTrove updated to \(Self.current)"
         content.body = topics.isEmpty ? "Click to see what's new." : "New: \(topics.prefix(4).joined(separator: ", ")). Click to see all."
-        content.userInfo = ["page": release?.page.absoluteString ?? "https://github.com/tawsifahmed/pastetrove/releases/tag/v\(Self.current)"]
+        content.userInfo = ["page": "https://github.com/tawsifahmed/pastetrove/releases"]
         let center = UNUserNotificationCenter.current()
         center.requestAuthorization(options: [.alert]) { granted, _ in
             if granted { center.add(UNNotificationRequest(identifier: "updated", content: content, trigger: nil)) }
