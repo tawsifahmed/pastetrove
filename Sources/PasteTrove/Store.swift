@@ -123,6 +123,8 @@ final class Store {
         self.key = try key ?? Self.loadKey(for: dir, create: version == 0)
         hashKey = HKDF<SHA256>.deriveKey(inputKeyMaterial: self.key, info: Data("hash".utf8), outputByteCount: 32)
         if version == 0 { encryptAll() }
+        // From the highest id kept, so a newest item deleted before the first copy of this run is not reused either.
+        query("SELECT IFNULL(MAX(id), 0) FROM items") { self.lastID = sqlite3_column_int64($0, 0) }
     }
 
     /// The key sits next to the history, readable only by you and left out of backups, so a copied or backed-up

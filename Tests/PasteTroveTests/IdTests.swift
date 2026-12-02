@@ -73,7 +73,10 @@ private extension Store {
     let first = try Store(directory: dir)
     first.add("a")
     first.add("b")
+    // After a relaunch, the newest item is deleted before anything new is copied.
+    let deleted = try first.id("b")
     let reopened = try Store(directory: dir)
+    reopened.delete(deleted)
     reopened.add("c")
-    #expect(try reopened.id("c") > first.id("b"))
+    #expect(try reopened.id("c") > deleted)
 }
