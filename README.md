@@ -148,6 +148,7 @@ Three tabs, like other Mac apps:
   - **Clear History** removes unpinned items copied in the last hour, 24 hours, 7 days or 30 days, or all of them. The default is the last hour.
 - **Privacy**
   - **Clipboard access** and **Accessibility**: show whether each is on, with a button to fix it.
+  - **Full Disk Access** (optional): only for photos copied on your iPhone, which arrive as a file in another app's private folder. Without it they are skipped; with it a single photo is kept. **Open Settings…** goes straight to the right pane.
   - **Ignored Apps**: copies made in these apps are never saved. Click **Add App…** to pick apps, and the minus button to save from an app again.
 
 ### Open from other tools

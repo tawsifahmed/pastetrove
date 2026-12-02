@@ -486,6 +486,13 @@ struct PrivacySettings: View {
                     Text("To paste into other apps.")
                 }
                 LabeledContent {
+                    // No on/off state: checking it would mean opening another app's private file.
+                    Button("Open Settings…") { Settings.openPrivacySettings("Privacy_AllFiles") }
+                } label: {
+                    Text("Full Disk Access")
+                    Text("To keep photos copied on your iPhone. Without it they are skipped.")
+                }
+                LabeledContent {
                     Label("Encrypted", systemImage: "lock.fill").foregroundStyle(.green)
                 } label: {
                     Text("History on this Mac")
