@@ -35,10 +35,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if let id { self?.model.wordsRead(id) }
         }
         monitor.onCapture = { [weak self] clip in
-            self?.model.expireOld()
-            self?.model.reload()
-            self?.copyFeedback(clip)
-            self?.imageText.readNew()
+            guard let self else { return }
+            // One reload per copy: expireOld already reloads when it removed something.
+            if !model.expireOld() { model.reload() }
+            copyFeedback(clip)
+            imageText.readNew()
         }
         monitor.start()
         imageText.readNew()
@@ -60,7 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settings = SettingsController(hotkey: hotkey, panelModel: model)
         settings.onClear = { [weak self] in self?.clearHistory() }
         settings.onLimits = { [weak self] in
-            self?.store.expire(days: Settings.keepDays)
+            self?.model.expireOld()
             self?.store.trim(limit: Settings.historyLimit, imageLimit: Settings.imageLimit)
             self?.model.reload()
         }

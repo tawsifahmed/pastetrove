@@ -171,10 +171,12 @@ final class Model: ObservableObject {
     }
 
     /// Removes items older than Settings → History → Keep for. Not while editing: a copy made in the editor
-    /// must not remove the item being edited.
-    func expireOld() {
-        guard editing == nil, store.expire(days: Settings.keepDays) else { return }
+    /// must not remove the item being edited. True when it removed something and reloaded.
+    @discardableResult
+    func expireOld() -> Bool {
+        guard editing == nil, store.expire(days: Settings.keepDays) else { return false }
         reload()
+        return true
     }
 
     func close() {

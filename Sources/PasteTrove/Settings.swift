@@ -352,7 +352,12 @@ final class SettingsController: NSObject, ObservableObject, NSWindowDelegate {
         alert.informativeText = info
         alert.addButton(withTitle: "Delete")
         alert.addButton(withTitle: "Cancel")
-        return alert.runModal() == .alertFirstButtonReturn
+        guard alert.runModal() == .alertFirstButtonReturn else {
+            // The picker already shows the cancelled choice; redraw it from the kept value.
+            DispatchQueue.main.async { self.objectWillChange.send() }
+            return false
+        }
+        return true
     }
 
     func setLaunchAtLogin(_ on: Bool) {
