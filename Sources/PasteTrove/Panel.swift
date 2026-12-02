@@ -225,6 +225,21 @@ final class PanelController: NSObject, NSWindowDelegate {
         return frame
     }
 
+    /// While editing, keys type into the editor, except cancel, save, and save and paste.
+    private func handleEditing(_ key: Int, command: Bool) -> Bool {
+        switch key {
+        case kVK_Escape:
+            model.endEdit()
+        case kVK_ANSI_S where command:
+            model.saveEdit()
+        case kVK_Return where command, kVK_ANSI_KeypadEnter where command:
+            if let item = model.saveEdit() { flashThenPick(item, .paste) }
+        default:
+            return false
+        }
+        return true
+    }
+
     private func handle(_ event: NSEvent) -> Bool {
         // While an input method composes text in the search field, ⏎, arrows and esc belong to it.
         if (panel.firstResponder as? NSTextView)?.hasMarkedText() == true { return false }
@@ -241,20 +256,7 @@ final class PanelController: NSObject, NSWindowDelegate {
             return true
         }
 
-        // While editing, keys type into the editor, except cancel, save, and save and paste.
-        if model.editing != nil {
-            switch key {
-            case kVK_Escape:
-                model.endEdit()
-            case kVK_ANSI_S where command:
-                model.saveEdit()
-            case kVK_Return where command, kVK_ANSI_KeypadEnter where command:
-                if let item = model.saveEdit() { flashThenPick(item, .paste) }
-            default:
-                return false
-            }
-            return true
-        }
+        if model.editing != nil { return handleEditing(key, command: command) }
 
         switch key {
         case kVK_Escape:
@@ -298,7 +300,11 @@ final class PanelController: NSObject, NSWindowDelegate {
             model.move(key == kVK_ANSI_N ? model.columns : -model.columns)
             return true
         }
-        guard command else { return false }
+        return command && handleCommand(key, shift: shift)
+    }
+
+    /// ⌘ plus a key.
+    private func handleCommand(_ key: Int, shift: Bool) -> Bool {
         switch key {
         case kVK_ANSI_C:
             // Text selected in the search field copies as usual; otherwise ⌘C copies the selected item.
@@ -584,7 +590,7 @@ struct PanelView: View {
 
     @ViewBuilder private func menu(for item: Item) -> some View {
         Button("Paste") { pick(item, .paste) }
-        if item.kind == .text || item.kind == .link {
+        if item.isText {
             Button("Paste as Plain Text") { pick(item, .plain) }
         }
         Button("Copy") { copy(item) }
@@ -600,7 +606,7 @@ struct PanelView: View {
             model.select(item)
             togglePreview()
         }
-        if item.kind == .text || item.kind == .link {
+        if item.isText {
             Button("Edit") {
                 model.select(item)
                 model.edit(item)

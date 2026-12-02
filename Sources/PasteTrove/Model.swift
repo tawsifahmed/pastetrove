@@ -251,7 +251,7 @@ final class Model: ObservableObject {
 
     /// Opens the selected text or link in the editor, with all of its words, not only the 2,000 the list keeps.
     func edit(_ item: Item? = nil) {
-        guard let item = item ?? current, item.kind == .text || item.kind == .link else { return }
+        guard let item = item ?? current, item.isText else { return }
         original = store.data(item.id, type: NSPasteboard.PasteboardType.string.rawValue)
             .map { String(decoding: $0, as: UTF8.self) } ?? item.text
         draft = original
@@ -271,32 +271,33 @@ final class Model: ObservableObject {
     @discardableResult
     func saveEdit() -> Item? {
         guard let item = editing, canSaveEdit else { return nil }
-        if draft == original {
-            // Removed while the editor was open (limits, Clear History): nothing is left to paste.
-            guard store.data(item.id, type: NSPasteboard.PasteboardType.string.rawValue) != nil else {
-                saveFailed = true
-                return nil
-            }
-        } else {
-            let reps = [(NSPasteboard.PasteboardType.string.rawValue, Data(draft.utf8))]
-            let clip = Capture(kind: Monitor.isLink(draft) ? .link : .text, text: draft, key: Data(draft.utf8), reps: reps)
-            // A failed save keeps the editor open, so the words typed are not lost.
-            guard store.replace(item.id, with: clip) else {
-                saveFailed = true
-                return nil
-            }
-            searchText[item.id] = nil
-            Cache.forgetText(item.id)
-            reload()
-            // A search or filter the new words no longer match would hide the item just saved.
-            if !shown.contains(where: { $0.id == item.id }) {
-                query = ""
-                filter = .all
-            }
-            select(item)
+        // Unchanged words still need the item, which limits or Clear History may have removed meanwhile.
+        let saved = draft == original ? store.data(item.id, type: NSPasteboard.PasteboardType.string.rawValue) != nil
+                                      : replaceText(of: item)
+        // A failed save keeps the editor open, so the words typed are not lost.
+        guard saved else {
+            saveFailed = true
+            return nil
         }
         endEdit()
         return item
+    }
+
+    /// Writes the draft in place and keeps the item in view.
+    private func replaceText(of item: Item) -> Bool {
+        let reps = [(NSPasteboard.PasteboardType.string.rawValue, Data(draft.utf8))]
+        let clip = Capture(kind: Monitor.isLink(draft) ? .link : .text, text: draft, key: Data(draft.utf8), reps: reps)
+        guard store.replace(item.id, with: clip) else { return false }
+        searchText[item.id] = nil
+        Cache.forgetText(item.id)
+        reload()
+        // A search or filter the new words no longer match would hide the item just saved.
+        if !shown.contains(where: { $0.id == item.id }) {
+            query = ""
+            filter = .all
+        }
+        select(item)
+        return true
     }
 
     func togglePin(_ item: Item? = nil) {
