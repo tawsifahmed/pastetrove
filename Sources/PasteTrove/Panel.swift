@@ -307,10 +307,7 @@ final class PanelController: NSObject, NSWindowDelegate {
     private func handleCommand(_ key: Int, shift: Bool) -> Bool {
         switch key {
         case kVK_ANSI_C:
-            // Text selected in the search field copies as usual; otherwise ⌘C copies the selected item.
-            if let editor = panel.firstResponder as? NSTextView, editor.selectedRange().length > 0 { return false }
-            guard let item = model.current else { return false }
-            copy(item)
+            return copySelected()
         case kVK_ANSI_Z where !shift && model.canUndoDelete:
             model.undoDelete()
         case kVK_ANSI_P:
@@ -326,11 +323,25 @@ final class PanelController: NSObject, NSWindowDelegate {
         case kVK_ANSI_Comma:
             run(.settings)
         default:
-            guard let number = Self.digits[key] else { return false }
-            let index = model.firstVisible + number - 1
-            guard model.shown.indices.contains(index) else { return true }
-            if Settings.multiPaste { model.toggleQueued(model.shown[index]) } else { flashThenPick(model.shown[index], shift ? .plain : .paste) }
+            return pickNumber(key, shift: shift)
         }
+        return true
+    }
+
+    /// Text selected in the search field copies as usual; otherwise ⌘C copies the selected item.
+    private func copySelected() -> Bool {
+        if let editor = panel.firstResponder as? NSTextView, editor.selectedRange().length > 0 { return false }
+        guard let item = model.current else { return false }
+        copy(item)
+        return true
+    }
+
+    /// ⌘1…⌘9 and ⌘0 pick one of the first ten visible items.
+    private func pickNumber(_ key: Int, shift: Bool) -> Bool {
+        guard let number = Self.digits[key] else { return false }
+        let index = model.firstVisible + number - 1
+        guard model.shown.indices.contains(index) else { return true }
+        if Settings.multiPaste { model.toggleQueued(model.shown[index]) } else { flashThenPick(model.shown[index], shift ? .plain : .paste) }
         return true
     }
 }
