@@ -405,8 +405,9 @@ final class Store {
         query("UPDATE items SET pinned = ? WHERE id = ?", [pinned ? 1 : 0, id])
     }
 
-    func clear() {
-        query("DELETE FROM items WHERE pinned = 0")
+    /// Removes unpinned items copied at or after `since` (seconds since 1970); 0 removes them all.
+    func clear(since: Double = 0) {
+        query("DELETE FROM items WHERE pinned = 0 AND created >= ?", [since])
         sqlite3_exec(db, "PRAGMA incremental_vacuum", nil, nil, nil)
         checkpoint()
     }

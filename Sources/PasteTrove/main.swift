@@ -379,14 +379,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func clearHistory() {
         NSApp.activate()
+        // Like a browser: clear only what was copied lately, or everything.
+        let ranges: [(String, Double)] = [("Last hour", 3600), ("Last 24 hours", 86_400), ("Last 7 days", 604_800),
+                                          ("Last 30 days", 2_592_000), ("Everything", 0)]
+        let range = NSPopUpButton()
+        range.addItems(withTitles: ranges.map(\.0))
+        let row = NSStackView(views: [NSTextField(labelWithString: "Time range:"), range])
+        row.setFrameSize(row.fittingSize)
         let alert = NSAlert()
         alert.messageText = "Clear clipboard history?"
         alert.informativeText = "Pinned items are kept. This cannot be undone."
+        alert.accessoryView = row
         alert.addButton(withTitle: "Clear")
         alert.addButton(withTitle: "Cancel")
+        alert.layout()
         guard alert.runModal() == .alertFirstButtonReturn else { return }
-        store.clear()
-        model.reload()
+        let seconds = ranges[range.indexOfSelectedItem].1
+        store.clear(since: seconds > 0 ? Date().timeIntervalSince1970 - seconds : 0)
+        model.cleared()
     }
 }
 

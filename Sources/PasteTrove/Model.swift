@@ -237,6 +237,13 @@ final class Model: ObservableObject {
         reload()
     }
 
+    /// After Clear History: nothing cleared or deleted before comes back with ⌘Z.
+    func cleared() {
+        trash = []
+        queue = []
+        reload()
+    }
+
     /// ⌘Z right after a delete, or with an empty search field; otherwise ⌘Z undoes typing in the search field.
     var canUndoDelete: Bool { !trash.isEmpty && (undoArmed || query.isEmpty) }
 
