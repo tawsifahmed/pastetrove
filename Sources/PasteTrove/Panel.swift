@@ -542,7 +542,8 @@ struct PanelView: View {
                 .onChange(of: model.toTop) {
                     proxy.scrollTo(Self.topAnchor, anchor: .top)
                 }
-                .onChange(of: model.current?.id) {
+                // initial: the list comes back at the top after the editor closes; scroll to the selected item again.
+                .onChange(of: model.current?.id, initial: true) {
                     // The first row (or first grid row) scrolls to the true top, padding included.
                     if model.selected < model.columns {
                         proxy.scrollTo(Self.topAnchor, anchor: .top)

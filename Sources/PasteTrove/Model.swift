@@ -271,7 +271,13 @@ final class Model: ObservableObject {
     @discardableResult
     func saveEdit() -> Item? {
         guard let item = editing, canSaveEdit else { return nil }
-        if draft != original {
+        if draft == original {
+            // Removed while the editor was open (limits, Clear History): nothing is left to paste.
+            guard store.data(item.id, type: NSPasteboard.PasteboardType.string.rawValue) != nil else {
+                saveFailed = true
+                return nil
+            }
+        } else {
             let reps = [(NSPasteboard.PasteboardType.string.rawValue, Data(draft.utf8))]
             let clip = Capture(kind: Monitor.isLink(draft) ? .link : .text, text: draft, key: Data(draft.utf8), reps: reps)
             // A failed save keeps the editor open, so the words typed are not lost.
@@ -280,6 +286,7 @@ final class Model: ObservableObject {
                 return nil
             }
             searchText[item.id] = nil
+            Cache.forgetText(item.id)
             reload()
             // A search or filter the new words no longer match would hide the item just saved.
             if !shown.contains(where: { $0.id == item.id }) {
