@@ -17,6 +17,14 @@ enum Settings {
         set { defaults.set(newValue, forKey: "imageLimit") }
     }
 
+    /// Unpinned items copied more than this many days ago are removed; 0 keeps them forever.
+    static var keepDays: Int {
+        get { defaults.object(forKey: "keepDays") as? Int ?? 0 }
+        set { defaults.set(newValue, forKey: "keepDays") }
+    }
+
+    static let keepOptions: [(days: Int, name: String)] = [(0, "Forever"), (1, "1 day"), (7, "7 days"), (30, "30 days"), (365, "1 year")]
+
     static var shortcut: Shortcut {
         get {
             defaults.data(forKey: "shortcut").flatMap { try? JSONDecoder().decode(Shortcut.self, from: $0) }
@@ -217,6 +225,9 @@ final class SettingsController: NSObject, ObservableObject, NSWindowDelegate {
     @Published var imageLimit = Settings.imageLimit {
         didSet { Settings.imageLimit = imageLimit; onLimits?() }
     }
+    @Published var keepDays = Settings.keepDays {
+        didSet { Settings.keepDays = keepDays; onLimits?() }
+    }
     @Published var placement = Settings.placement {
         didSet { Settings.placement = placement }
     }
@@ -314,15 +325,39 @@ final class SettingsController: NSObject, ObservableObject, NSWindowDelegate {
     func setLimit(_ value: Int, images: Bool) {
         let current = images ? imageLimit : historyLimit
         let extra = panelModel.store.unpinnedCount(kind: images ? .image : nil) - value
-        if value < current, extra > 0 {
-            let alert = NSAlert()
-            alert.messageText = "Delete \(extra) older \(images ? "images" : "items")?"
-            alert.informativeText = "PasteTrove keeps \(value) \(images ? "images" : "items") now. The oldest unpinned ones above that are deleted. Pinned items are kept. This cannot be undone."
-            alert.addButton(withTitle: "Delete")
-            alert.addButton(withTitle: "Cancel")
-            guard alert.runModal() == .alertFirstButtonReturn else { return }
+        if value < current, extra > 0,
+           !confirmDelete("Delete \(extra) older \(images ? "images" : "items")?",
+                          "PasteTrove keeps \(value) \(images ? "images" : "items") now. The oldest unpinned ones above that are deleted. Pinned items are kept. This cannot be undone.") {
+            return
         }
         if images { imageLimit = value } else { historyLimit = value }
+    }
+
+    /// A shorter time deletes older unpinned items now, so it asks first.
+    func setKeepDays(_ days: Int) {
+        let name = Settings.keepOptions.first { $0.days == days }?.name ?? "\(days) days"
+        let older = days == 0 ? 0 : panelModel.store.unpinnedCount(before: Date().timeIntervalSince1970 - Double(days) * 86_400)
+        if older > 0,
+           !confirmDelete("Delete \(counted(older, "item")) older than \(name)?",
+                          "Unpinned items are removed \(name) after they were copied. Pinned items are kept. This cannot be undone.") {
+            return
+        }
+        keepDays = days
+    }
+
+    /// True when the person chose Delete.
+    private func confirmDelete(_ title: String, _ info: String) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = info
+        alert.addButton(withTitle: "Delete")
+        alert.addButton(withTitle: "Cancel")
+        guard alert.runModal() == .alertFirstButtonReturn else {
+            // The picker already shows the cancelled choice; redraw it from the kept value.
+            DispatchQueue.main.async { self.objectWillChange.send() }
+            return false
+        }
+        return true
     }
 
     func setLaunchAtLogin(_ on: Bool) {
@@ -454,12 +489,15 @@ struct HistorySettings: View {
                 Picker("Keep images", selection: Binding(get: { model.imageLimit }, set: { model.setLimit($0, images: true) })) {
                     ForEach([50, 100, 200, 500], id: \.self) { Text("\($0)").tag($0) }
                 }
+                Picker("Keep for", selection: Binding(get: { model.keepDays }, set: { model.setKeepDays($0) })) {
+                    ForEach(Settings.keepOptions, id: \.days) { Text($0.name).tag($0.days) }
+                }
                 LabeledContent("Pinned items", value: "Always kept")
             } footer: {
                 Text("History is saved on this Mac and stays after a restart.").foregroundStyle(.secondary)
             }
             Section {
-                LabeledContent("Remove everything except pinned items") {
+                LabeledContent("Remove recent or all unpinned items") {
                     Button("Clear History…", role: .destructive) { model.onClear?() }
                 }
             }

@@ -227,16 +227,29 @@ final class Store {
         return out
     }
 
-    /// Unpinned items, of one kind or all, that a lower limit could remove.
-    func unpinnedCount(kind: Kind? = nil) -> Int {
+    /// Unpinned items, of one kind or all, copied before `before` (seconds since 1970; all by default):
+    /// what a lower limit or a shorter Keep for could remove.
+    func unpinnedCount(kind: Kind? = nil, before: Double = .infinity) -> Int {
         var count = 0
         let read: (OpaquePointer) -> Void = { count = Int(sqlite3_column_int64($0, 0)) }
         if let kind {
-            query("SELECT COUNT(*) FROM items WHERE pinned = 0 AND kind = ?", [kind.rawValue], row: read)
+            query("SELECT COUNT(*) FROM items WHERE pinned = 0 AND created < ? AND kind = ?", [before, kind.rawValue], row: read)
         } else {
-            query("SELECT COUNT(*) FROM items WHERE pinned = 0", row: read)
+            query("SELECT COUNT(*) FROM items WHERE pinned = 0 AND created < ?", [before], row: read)
         }
         return count
+    }
+
+    /// Removes unpinned items copied more than `days` days ago; 0 keeps them. True when something was removed.
+    @discardableResult
+    func expire(days: Int) -> Bool {
+        guard days > 0,
+              query("DELETE FROM items WHERE pinned = 0 AND created < ?", [Date().timeIntervalSince1970 - Double(days) * 86_400]),
+              sqlite3_changes(db) > 0
+        else { return false }
+        sqlite3_exec(db, "PRAGMA incremental_vacuum", nil, nil, nil)
+        checkpoint()
+        return true
     }
 
     /// Saves a capture. Copying the same content again moves the old item to the top instead of adding a duplicate.
