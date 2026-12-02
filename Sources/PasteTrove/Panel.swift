@@ -225,6 +225,22 @@ final class PanelController: NSObject, NSWindowDelegate {
         return frame
     }
 
+    /// While editing, keys type into the editor, except cancel, save, and save and paste.
+    private func handleEditing(_ event: NSEvent) -> Bool {
+        let command = event.modifierFlags.contains(.command)
+        switch Int(event.keyCode) {
+        case kVK_Escape:
+            model.endEdit()
+        case kVK_ANSI_S where command:
+            model.saveEdit()
+        case kVK_Return where command, kVK_ANSI_KeypadEnter where command:
+            if let item = model.saveEdit() { flashThenPick(item, .paste) }
+        default:
+            return false
+        }
+        return true
+    }
+
     private func handle(_ event: NSEvent) -> Bool {
         // While an input method composes text in the search field, ⏎, arrows and esc belong to it.
         if (panel.firstResponder as? NSTextView)?.hasMarkedText() == true { return false }
@@ -240,6 +256,8 @@ final class PanelController: NSObject, NSWindowDelegate {
            key == kVK_Return || key == kVK_ANSI_KeypadEnter || (command && Self.digits[key] != nil) {
             return true
         }
+
+        if model.editing != nil { return handleEditing(event) }
 
         switch key {
         case kVK_Escape:
@@ -283,31 +301,50 @@ final class PanelController: NSObject, NSWindowDelegate {
             model.move(key == kVK_ANSI_N ? model.columns : -model.columns)
             return true
         }
-        guard command else { return false }
+        return command && handleCommand(event)
+    }
+
+    /// ⌘ shortcuts that each run one action.
+    private var commandActions: [Int: () -> Void] {
+        [kVK_ANSI_P: { self.model.togglePin() }, kVK_ANSI_E: { self.model.edit() }, kVK_ANSI_L: { self.model.cycleLayout() },
+         kVK_ANSI_Y: { self.togglePreview() }, kVK_ANSI_Comma: { self.run(.settings) }]
+    }
+
+    /// ⌘ plus a key.
+    private func handleCommand(_ event: NSEvent) -> Bool {
+        let key = Int(event.keyCode)
+        if let action = commandActions[key] {
+            action()
+            return true
+        }
         switch key {
         case kVK_ANSI_C:
-            // Text selected in the search field copies as usual; otherwise ⌘C copies the selected item.
-            if let editor = panel.firstResponder as? NSTextView, editor.selectedRange().length > 0 { return false }
-            guard let item = model.current else { return false }
-            copy(item)
-        case kVK_ANSI_Z where !shift && model.canUndoDelete:
+            return copySelected()
+        case kVK_ANSI_Z where !event.modifierFlags.contains(.shift) && model.canUndoDelete:
             model.undoDelete()
-        case kVK_ANSI_P:
-            model.togglePin()
-        case kVK_ANSI_L:
-            model.cycleLayout()
-        case kVK_ANSI_Y:
-            togglePreview()
+            return true
         case kVK_ANSI_Equal, kVK_ANSI_Minus:
             return preview.zoom(in: key == kVK_ANSI_Equal)
-        case kVK_ANSI_Comma:
-            run(.settings)
         default:
-            guard let number = Self.digits[key] else { return false }
-            let index = model.firstVisible + number - 1
-            guard model.shown.indices.contains(index) else { return true }
-            if Settings.multiPaste { model.toggleQueued(model.shown[index]) } else { flashThenPick(model.shown[index], shift ? .plain : .paste) }
+            return pickNumber(event)
         }
+    }
+
+    /// Text selected in the search field copies as usual; otherwise ⌘C copies the selected item.
+    private func copySelected() -> Bool {
+        if let editor = panel.firstResponder as? NSTextView, editor.selectedRange().length > 0 { return false }
+        guard let item = model.current else { return false }
+        copy(item)
+        return true
+    }
+
+    /// ⌘1…⌘9 and ⌘0 pick one of the first ten visible items.
+    private func pickNumber(_ event: NSEvent) -> Bool {
+        guard let number = Self.digits[Int(event.keyCode)] else { return false }
+        let shift = event.modifierFlags.contains(.shift)
+        let index = model.firstVisible + number - 1
+        guard model.shown.indices.contains(index) else { return true }
+        if Settings.multiPaste { model.toggleQueued(model.shown[index]) } else { flashThenPick(model.shown[index], shift ? .plain : .paste) }
         return true
     }
 }
@@ -351,18 +388,72 @@ struct PanelView: View {
     let togglePreview: () -> Void
     let drag: (Item) -> Void
     @FocusState private var searchFocused: Bool
+    @FocusState private var editorFocused: Bool
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-            Divider()
-            content.frame(maxWidth: .infinity, maxHeight: .infinity)
-            Divider()
-            footer
+            if let item = model.editing {
+                editHeader(item)
+                Divider()
+                TextEditor(text: $model.draft)
+                    .font(.system(size: 13))
+                    .scrollContentBackground(.hidden)
+                    .padding(8)
+                    .focused($editorFocused)
+                    .onAppear { editorFocused = true }
+                Divider()
+                editFooter
+            } else {
+                header
+                Divider()
+                content.frame(maxWidth: .infinity, maxHeight: .infinity)
+                Divider()
+                footer
+            }
         }
         .panelChrome()
         .onAppear { searchFocused = true }
         .onChange(of: model.opened) { searchFocused = true }
+        .onChange(of: model.editing == nil) { if model.editing == nil { searchFocused = true } }
+    }
+
+    private func editHeader(_ item: Item) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "pencil").foregroundStyle(.secondary)
+            Text("Edit").font(.system(size: 14, weight: .semibold))
+            Text("\(Cache.appName(item.app)) · \(item.age)")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+            Spacer()
+        }
+        .padding(12)
+    }
+
+    /// The same keys as buttons: esc, ⌘S and ⌘⏎ are handled with the panel's other keys.
+    private var editFooter: some View {
+        HStack(spacing: 8) {
+            Text(model.saveFailed ? "Couldn't save" : "Saves as plain text")
+                .foregroundStyle(model.saveFailed ? Color.red : Color.secondary)
+                .lineLimit(1)
+            Spacer()
+            Button { model.endEdit() } label: { keyLabel("Cancel", "esc") }
+            Button { model.saveEdit() } label: { keyLabel("Save", "⌘S") }
+                .disabled(!model.canSaveEdit)
+            Button { if let item = model.saveEdit() { pick(item, .paste) } } label: { keyLabel("Save & Paste", "⌘⏎") }
+                .buttonStyle(.borderedProminent)
+                .disabled(!model.canSaveEdit)
+        }
+        .font(.system(size: 12))
+        .controlSize(.small)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+    }
+
+    private func keyLabel(_ title: String, _ key: String) -> some View {
+        HStack(spacing: 4) {
+            Text(title)
+            Text(key).opacity(0.6)
+        }
     }
 
     private var header: some View {
@@ -471,7 +562,8 @@ struct PanelView: View {
                 .onChange(of: model.toTop) {
                     proxy.scrollTo(Self.topAnchor, anchor: .top)
                 }
-                .onChange(of: model.current?.id) {
+                // initial: the list comes back at the top after the editor closes; scroll to the selected item again.
+                .onChange(of: model.current?.id, initial: true) {
                     // The first row (or first grid row) scrolls to the true top, padding included.
                     if model.selected < model.columns {
                         proxy.scrollTo(Self.topAnchor, anchor: .top)
@@ -512,7 +604,7 @@ struct PanelView: View {
 
     @ViewBuilder private func menu(for item: Item) -> some View {
         Button("Paste") { pick(item, .paste) }
-        if item.kind == .text || item.kind == .link {
+        if item.isText {
             Button("Paste as Plain Text") { pick(item, .plain) }
         }
         Button("Copy") { copy(item) }
@@ -527,6 +619,12 @@ struct PanelView: View {
         Button("Preview") {
             model.select(item)
             togglePreview()
+        }
+        if item.isText {
+            Button("Edit") {
+                model.select(item)
+                model.edit(item)
+            }
         }
         Button(item.pinned ? "Unpin" : "Pin") { model.togglePin(item) }
         if item.kind == .link, let url = URL(string: item.text.trimmingCharacters(in: .whitespacesAndNewlines)) {

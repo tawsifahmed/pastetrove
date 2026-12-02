@@ -108,6 +108,20 @@ final class Model: ObservableObject {
     private var appText: [String: String] = [:]
     /// The search has a `date:` that names no day, so it matches nothing.
     @Published private(set) var unknownDate = false
+    /// The text open in the editor. Nil while the list shows.
+    @Published private(set) var editing: Item?
+    /// The words being edited. Not published, so typing redraws nothing; only a change of `canSaveEdit` does.
+    var draft = "" {
+        didSet {
+            // Stops at the first letter, so a long text costs nothing per key press.
+            let can = draft.contains { !$0.isWhitespace }
+            if can != canSaveEdit { canSaveEdit = can }
+        }
+    }
+    @Published private(set) var canSaveEdit = false
+    /// The last save failed; the words stay in the editor.
+    @Published private(set) var saveFailed = false
+    private var original = ""
 
     init(store: Store) {
         self.store = store
@@ -157,6 +171,7 @@ final class Model: ObservableObject {
 
     func close() {
         isOpen = false
+        endEdit()
         undoArmed = false
         queue = []
     }
@@ -239,6 +254,57 @@ final class Model: ObservableObject {
             if let id = deleted.row.first as? Int64 { selected = shown.firstIndex { $0.id == id } ?? selected }
         }
         undoArmed = !trash.isEmpty
+    }
+
+    /// Opens the selected text or link in the editor, with all of its words, not only the 2,000 the list keeps.
+    func edit(_ item: Item? = nil) {
+        guard let item = item ?? current, item.isText else { return }
+        original = store.data(item.id, type: NSPasteboard.PasteboardType.string.rawValue)
+            .map { String(decoding: $0, as: UTF8.self) } ?? item.text
+        draft = original
+        saveFailed = false
+        queue = []
+        editing = item
+    }
+
+    /// Closes the editor and forgets the words, so no copy of them stays in memory.
+    func endEdit() {
+        editing = nil
+        draft = ""
+        original = ""
+    }
+
+    /// Saves the edit as plain text in place and returns the item, ready to paste. Unchanged words write nothing.
+    @discardableResult
+    func saveEdit() -> Item? {
+        guard let item = editing, canSaveEdit else { return nil }
+        // Unchanged words still need the item, which limits or Clear History may have removed meanwhile.
+        let saved = draft == original ? store.data(item.id, type: NSPasteboard.PasteboardType.string.rawValue) != nil
+                                      : replaceText(of: item)
+        // A failed save keeps the editor open, so the words typed are not lost.
+        guard saved else {
+            saveFailed = true
+            return nil
+        }
+        endEdit()
+        return item
+    }
+
+    /// Writes the draft in place and keeps the item in view.
+    private func replaceText(of item: Item) -> Bool {
+        let reps = [(NSPasteboard.PasteboardType.string.rawValue, Data(draft.utf8))]
+        let clip = Capture(kind: Monitor.isLink(draft) ? .link : .text, text: draft, key: Data(draft.utf8), reps: reps)
+        guard store.replace(item.id, with: clip) else { return false }
+        searchText[item.id] = nil
+        Cache.forgetText(item.id)
+        reload()
+        // A search or filter the new words no longer match would hide the item just saved.
+        if !shown.contains(where: { $0.id == item.id }) {
+            query = ""
+            filter = .all
+        }
+        select(item)
+        return true
     }
 
     func togglePin(_ item: Item? = nil) {
