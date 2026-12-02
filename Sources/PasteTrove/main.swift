@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } catch {
             return showStartupError(error)
         }
+        store.expire(days: Settings.keepDays)
         model = Model(store: store)
         monitor = Monitor(store: store)
         imageText = ImageText(store: store)
@@ -34,12 +35,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             if let id { self?.model.wordsRead(id) }
         }
         monitor.onCapture = { [weak self] clip in
+            self?.model.expireOld()
             self?.model.reload()
             self?.copyFeedback(clip)
             self?.imageText.readNew()
         }
         monitor.start()
         imageText.readNew()
+        // After a long sleep most expired items go at wake, so the next hotkey does not wait for them.
+        _ = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.model.expireOld()
+        }
 
         panel = PanelController(model: model)
         panel.onPick = { [weak self] item, mode in self?.use(item, mode) }
@@ -54,6 +60,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         settings = SettingsController(hotkey: hotkey, panelModel: model)
         settings.onClear = { [weak self] in self?.clearHistory() }
         settings.onLimits = { [weak self] in
+            self?.store.expire(days: Settings.keepDays)
             self?.store.trim(limit: Settings.historyLimit, imageLimit: Settings.imageLimit)
             self?.model.reload()
         }

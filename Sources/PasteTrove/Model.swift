@@ -158,6 +158,7 @@ final class Model: ObservableObject {
     /// The panel opens where you left off. After a new copy, or if a search or filter was on,
     /// it opens on the full list at the top with the newest item selected.
     func open() {
+        expireOld()
         isOpen = true
         opened += 1
         guard stale || !query.isEmpty || filter != .all else { return }
@@ -167,6 +168,13 @@ final class Model: ObservableObject {
         apply()
         selected = 0
         toTop += 1
+    }
+
+    /// Removes items older than Settings → History → Keep for. Not while editing: a copy made in the editor
+    /// must not remove the item being edited.
+    func expireOld() {
+        guard editing == nil, store.expire(days: Settings.keepDays) else { return }
+        reload()
     }
 
     func close() {
