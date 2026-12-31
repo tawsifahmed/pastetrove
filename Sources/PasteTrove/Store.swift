@@ -73,6 +73,8 @@ final class Store {
     private var key: SymmetricKey!
     /// For the duplicate check, so the stored hash can't confirm a guess of what was copied.
     private var hashKey: SymmetricKey!
+    /// Ids only go up while the app runs, so nothing kept in memory by id ever meets a deleted item's id on a new copy.
+    private var lastID: Int64 = 0
 
     private static let defaultDirectory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("PasteTrove", isDirectory: true)
@@ -121,6 +123,8 @@ final class Store {
         self.key = try key ?? Self.loadKey(for: dir, create: version == 0)
         hashKey = HKDF<SHA256>.deriveKey(inputKeyMaterial: self.key, info: Data("hash".utf8), outputByteCount: 32)
         if version == 0 { encryptAll() }
+        // From the highest id kept, so a newest item deleted before the first copy of this run is not reused either.
+        query("SELECT IFNULL(MAX(id), 0) FROM items") { self.lastID = sqlite3_column_int64($0, 0) }
     }
 
     /// The key sits next to the history, readable only by you and left out of backups, so a copied or backed-up
@@ -252,11 +256,15 @@ final class Store {
         sqlite3_exec(db, "BEGIN", nil, nil, nil)
         let style = clip.kind == .text ? TextStyle(clip.text) : .plain
         // All or nothing: an item without its data could not be pasted.
-        guard query("INSERT INTO items (hash, kind, style, text, app, created) VALUES (?, ?, ?, ?, ?, ?)",
-                    [hash, clip.kind.rawValue, style.rawValue, seal(Data(clip.text.prefix(2000).utf8)), app, now])
+        // The next id after both this run's highest and the table's, so a freed id is never handed out again.
+        guard query("INSERT INTO items (id, hash, kind, style, text, app, created) "
+                    + "VALUES (MAX(?, (SELECT IFNULL(MAX(id), 0) FROM items) + 1), ?, ?, ?, ?, ?, ?)",
+                    [lastID + 1, hash, clip.kind.rawValue, style.rawValue, seal(Data(clip.text.prefix(2000).utf8)), app, now])
         else { return rollback() }
-        guard insertReps(sqlite3_last_insert_rowid(db), clip.reps) else { return rollback() }
+        let id = sqlite3_last_insert_rowid(db)
+        guard insertReps(id, clip.reps) else { return rollback() }
         sqlite3_exec(db, "COMMIT", nil, nil, nil)
+        lastID = id
         trim(limit: limit, imageLimit: imageLimit)
     }
 
