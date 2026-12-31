@@ -12,8 +12,8 @@ final class Monitor {
     private var lastChange: Int
     /// Kept alive while their images are on the clipboard or in a drag.
     private var tiffProviders: [TIFFProvider] = []
-    /// While a copy from another device is read in the background, the clipboard is left alone.
-    private var readingRemote = false
+    /// While a copy is read in the background, the clipboard is left alone.
+    private var reading = false
 
     private static let fileList = "io.github.tawsifahmed.pastetrove.file-urls"
     /// Universal Clipboard: copied on another Apple device.
@@ -48,23 +48,20 @@ final class Monitor {
     }
 
     func check() {
-        guard !readingRemote, pasteboard.changeCount != lastChange else { return }
+        guard !reading, pasteboard.changeCount != lastChange else { return }
         lastChange = pasteboard.changeCount
         guard !paused, let types = pasteboard.types?.map(\.rawValue) else { return }
         // A copy from another device is saved as such: the app in front only received it.
         let app = types.contains(Self.remote) ? Self.remote : NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         guard !Self.skips(types, app: app) else { return }
         let change = lastChange
-        // A copy from an iPhone can take half a minute to arrive; reading it here would freeze PasteTrove.
-        guard types.contains(Self.remote) else {
-            save(read(types), app: app, change: change)
-            return
-        }
-        readingRemote = true
+        // Read off the main thread: an image takes 100 ms or more to convert and shrink,
+        // and a copy from an iPhone can take half a minute to arrive.
+        reading = true
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let clip = self?.read(types)
             DispatchQueue.main.async {
-                self?.readingRemote = false
+                self?.reading = false
                 self?.save(clip, app: app, change: change)
             }
         }

@@ -173,6 +173,8 @@ func age(seconds: Double, label: String) {
     #expect(Model.fold("Crème").contains(Model.fold("CREME")))
     #expect(Model.fold("НТТР/1.1 502").contains(Model.fold("http")))
     #expect(Model.fold("Wi-Fi: BlueDoor-5G").contains(Model.fold("wifi")))
+    // Plain ASCII takes the short path and must fold the same way.
+    #expect(Model.fold("Git STATUS --short\tHEAD~1") == "git status short\thead~1")
 }
 
 @Test func countedNouns() {
@@ -590,4 +592,17 @@ private func diskBytes(_ dir: URL) throws -> Data {
     try FileManager.default.copyItem(at: url, to: hidden)
     defer { try? FileManager.default.removeItem(at: hidden) }
     #expect(await Cache.quickLook(hidden) == nil)
+}
+
+@MainActor @Test func thePreviewDecodesItsPictureOffTheMainThreadAndKeepsIt() async throws {
+    let store = try Store(directory: tempDir())
+    let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1600, pixelsHigh: 900, bitsPerSample: 8, samplesPerPixel: 4,
+                               hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+    let png = try #require(rep.representation(using: .png, properties: [:]))
+    store.save(Capture(kind: .image, text: "Image 1600×900", key: png, reps: [("public.png", png)]), app: nil, limit: 100, imageLimit: 100)
+    let item = try #require(store.items().first)
+    #expect(Cache.cached(item, 1400) == nil)
+    let image = try #require(await Cache.largeThumbnail(item, store: store, size: 1400))
+    // Scaled to 1400 px on the long side, and the next look is a cache hit.
+    #expect(image.representations.first?.pixelsWide == 1400 && Cache.cached(item, 1400) === image)
 }

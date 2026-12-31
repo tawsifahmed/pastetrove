@@ -83,14 +83,27 @@ enum Cache {
     }
 
     static func thumbnail(_ item: Item, store: Store, size: Int) -> NSImage? {
-        let key = "item-\(item.id)-\(size)" as NSString
-        if let hit = images.object(forKey: key) { return hit }
+        if let hit = cached(item, size) { return hit }
         // Lists read the small thumbnail saved at capture; only the large preview decodes the full image.
         let small = size <= Store.thumbnailSize ? store.data(item.id, type: Store.thumbnailType) : nil
-        guard let data = small ?? store.picture(item.id),
-              let image = scaled(CGImageSourceCreateWithData(data as CFData, nil), size)
-        else { return nil }
-        images.setObject(image, forKey: key, cost: cost(image))
+        guard let data = small ?? store.picture(item.id) else { return nil }
+        return remember(scaled(CGImageSourceCreateWithData(data as CFData, nil), size), item, size)
+    }
+
+    /// The large preview's picture. The database is read here; the slow decode (100 ms for 5K) runs off the main thread.
+    @MainActor static func largeThumbnail(_ item: Item, store: Store, size: Int) async -> NSImage? {
+        if let hit = cached(item, size) { return hit }
+        guard let data = store.picture(item.id) else { return nil }
+        let image = await Task.detached(priority: .userInitiated) { scaled(CGImageSourceCreateWithData(data as CFData, nil), size) }.value
+        return remember(image, item, size)
+    }
+
+    static func cached(_ item: Item, _ size: Int) -> NSImage? {
+        images.object(forKey: "item-\(item.id)-\(size)" as NSString)
+    }
+
+    private static func remember(_ image: NSImage?, _ item: Item, _ size: Int) -> NSImage? {
+        if let image { images.setObject(image, forKey: "item-\(item.id)-\(size)" as NSString, cost: cost(image)) }
         return image
     }
 
