@@ -284,7 +284,7 @@ final class PanelController: NSObject, NSWindowDelegate {
         case kVK_Tab:
             model.cycleFilter(shift ? -1 : 1)
             return true
-        case kVK_Space where noModifiers && (model.query.isEmpty || model.browsing):
+        case kVK_Space where noModifiers && model.spaceOpensPreview:
             togglePreview()
             return true
         case kVK_Return, kVK_ANSI_KeypadEnter:

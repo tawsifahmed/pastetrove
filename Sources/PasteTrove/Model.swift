@@ -72,8 +72,10 @@ final class Model: ObservableObject {
     @Published var query = "" {
         didSet { if query != oldValue { selected = 0; undoArmed = false; browsing = false; apply() } }
     }
-    /// A result was chosen with the arrows or a click since the search last changed, so Space previews it instead of typing.
-    private(set) var browsing = false
+    /// A result was chosen with the arrows or a click since the search last changed.
+    private var browsing = false
+    /// Space opens the preview instead of typing: the search is empty, or a result was picked.
+    var spaceOpensPreview: Bool { query.isEmpty || browsing }
     @Published var filter = Filter.all {
         didSet { if filter != oldValue { selected = 0; apply() } }
     }

@@ -430,15 +430,16 @@ func age(seconds: Double, label: String) {
     }
     let model = Model(store: store)
     model.open()
+    #expect(model.spaceOpensPreview)
     model.query = "apple"
     // Still typing: Space adds a space to the search.
-    #expect(!model.browsing)
+    #expect(!model.spaceOpensPreview)
     model.move(1)
-    #expect(model.browsing)
+    #expect(model.spaceOpensPreview)
     model.query = "apple t"
-    #expect(!model.browsing)
+    #expect(!model.spaceOpensPreview)
     model.select(model.shown[0])
-    #expect(model.browsing && model.current?.text == "apple tart")
+    #expect(model.spaceOpensPreview && model.current?.text == "apple tart")
 }
 
 private func tempDir() -> URL { URL(fileURLWithPath: NSTemporaryDirectory() + "pastetrove-test-\(UUID().uuidString)") }
