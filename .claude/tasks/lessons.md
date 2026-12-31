@@ -22,3 +22,5 @@ One entry per mistake or review finding: mistake → rule. Newest last.
 - **2026-12-02 · Id counter started at 0 after a relaunch.** Deleting the newest item before the first copy of a run let the next copy reuse its id (Gemini, #57). **Rule:** a counter that guards against reuse is seeded from the stored maximum when the store opens, not only on the first write.
 
 - **Merged #60 on a green `test` while CodeScene was red** (Complex Method on `PanelController.handle`, 25 → 26, from one `||` in a `case … where`). → A merge waits for CodeScene and Gemini too, not only the required check. A new condition in `handle` goes into a named `Model` property, so `handle` never gains a branch.
+
+- **The merge script hit GitHub's GraphQL rate limit** while a slow macOS runner kept `test` pending: `gh pr checks --watch --interval 20` plus a 10 s status loop. → Poll CI once a minute (`gh run watch <id> --interval 60`) and stop a wait loop after a few minutes.

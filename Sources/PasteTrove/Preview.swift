@@ -141,9 +141,7 @@ struct PreviewPane: View {
             }
             .padding(16)
         case .image:
-            if let image = Cache.thumbnail(item, store: store, size: 1400) {
-                ZoomImage(image: image, box: zoom) { Cache.thumbnail(item, store: store, size: 5000) }
-            }
+            PreviewImage(item: item, store: store, zoom: zoom).id(item.id)
         case .file:
             let urls = item.paths.map { URL(fileURLWithPath: $0) }
             if urls.count == 1, let image = Cache.fileThumbnail(urls[0], size: 1400) {
@@ -164,6 +162,29 @@ struct PreviewPane: View {
         case .file:
             let count = item.paths.count
             return count == 1 ? "File ·" : "\(count) files ·"
+        }
+    }
+}
+
+/// The small picture saved at capture shows at once; the sharp one replaces it when decoded.
+private struct PreviewImage: View {
+    let item: Item
+    let store: Store
+    let zoom: ZoomBox
+    @State private var sharp: NSImage?
+
+    var body: some View {
+        ZStack {
+            if let image = sharp ?? Cache.cached(item, 1400) ?? Cache.thumbnail(item, store: store, size: Store.thumbnailSize) {
+                ZoomImage(image: image, box: zoom) { Cache.thumbnail(item, store: store, size: 5000) }
+            }
+        }
+        .task {
+            // Arrowing quickly past images decodes none of them; the one you stop on turns sharp.
+            guard Cache.cached(item, 1400) == nil else { return }
+            try? await Task.sleep(for: .milliseconds(100))
+            guard !Task.isCancelled else { return }
+            sharp = await Cache.largeThumbnail(item, store: store, size: 1400)
         }
     }
 }

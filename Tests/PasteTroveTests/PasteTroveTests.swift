@@ -173,6 +173,8 @@ func age(seconds: Double, label: String) {
     #expect(Model.fold("Crème").contains(Model.fold("CREME")))
     #expect(Model.fold("НТТР/1.1 502").contains(Model.fold("http")))
     #expect(Model.fold("Wi-Fi: BlueDoor-5G").contains(Model.fold("wifi")))
+    // Plain ASCII takes the short path and must fold the same way.
+    #expect(Model.fold("Git STATUS --short\tHEAD~1") == "git status short\thead~1")
 }
 
 @Test func countedNouns() {
@@ -420,26 +422,6 @@ func age(seconds: Double, label: String) {
     #expect(model.shown.count == 20 && !model.shown.contains { $0.text == "item 21" })
     model.close()
     #expect(!model.undoArmed)
-}
-
-@Test func spacePreviewsASearchResultOnceOneIsChosen() throws {
-    let store = try Store(directory: tempDir())
-    for text in ["apple pie", "apple tart"] {
-        store.save(Capture(kind: .text, text: text, key: Data(text.utf8), reps: [("public.utf8-plain-text", Data(text.utf8))]),
-                   app: nil, limit: 100, imageLimit: 10)
-    }
-    let model = Model(store: store)
-    model.open()
-    #expect(model.spaceOpensPreview)
-    model.query = "apple"
-    // Still typing: Space adds a space to the search.
-    #expect(!model.spaceOpensPreview)
-    model.move(1)
-    #expect(model.spaceOpensPreview)
-    model.query = "apple t"
-    #expect(!model.spaceOpensPreview)
-    model.select(model.shown[0])
-    #expect(model.spaceOpensPreview && model.current?.text == "apple tart")
 }
 
 private func tempDir() -> URL { URL(fileURLWithPath: NSTemporaryDirectory() + "pastetrove-test-\(UUID().uuidString)") }

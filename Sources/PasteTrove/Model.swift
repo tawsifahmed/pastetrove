@@ -391,7 +391,9 @@ final class Model: ObservableObject {
 
     static func fold(_ text: String) -> String {
         // Hyphens are dropped, so "wifi" finds "Wi-Fi" and "email" finds "e-mail".
-        String(text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).compactMap { $0 == "-" ? nil : lookalikes[$0] ?? $0 })
+        // Plain ASCII, most copies, has no accents or lookalikes, so it skips the pass over every letter.
+        if text.utf8.allSatisfy({ $0 < 128 }) { return text.lowercased().replacingOccurrences(of: "-", with: "") }
+        return String(text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).compactMap { $0 == "-" ? nil : lookalikes[$0] ?? $0 })
     }
 
     /// Text read from images sometimes comes back with Cyrillic or Greek letters that look Latin ("НТТР"),
