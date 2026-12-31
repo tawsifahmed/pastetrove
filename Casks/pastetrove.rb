@@ -1,6 +1,6 @@
 cask "pastetrove" do
-  version "1.1.0"
-  sha256 "1edc2fb8b00f3f87a45b9913383efcab04d970fcfc49041e72b1a28313712e55"
+  version "1.1.5"
+  sha256 "f5b90f5fa904fa13ad69f320e59df5de6e8e16c1ebd5003edbc69e83154af1f8"
 
   url "https://github.com/tawsifahmed/pastetrove/releases/download/v#{version}/PasteTrove-#{version}.zip"
   name "PasteTrove"

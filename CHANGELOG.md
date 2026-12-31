@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.5 - 2026-12-31
+
+PasteTrove stays smooth while you copy large images, preview them, and search.
+
+### Fixes
+- **copy:** Copying a large screenshot no longer makes PasteTrove stutter: the picture is read and shrunk in the background.
+- **preview:** An image preview opens at once and turns sharp a moment later. Arrowing quickly through images no longer lags.
+- **search:** The first search after launch is about seven times faster.
+
 ## 1.1.0 - 2026-12-31
 
 Edit before you paste, search by app and date, and more control over what stays in your history.
