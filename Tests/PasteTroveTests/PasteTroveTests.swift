@@ -422,6 +422,25 @@ func age(seconds: Double, label: String) {
     #expect(!model.undoArmed)
 }
 
+@Test func spacePreviewsASearchResultOnceOneIsChosen() throws {
+    let store = try Store(directory: tempDir())
+    for text in ["apple pie", "apple tart"] {
+        store.save(Capture(kind: .text, text: text, key: Data(text.utf8), reps: [("public.utf8-plain-text", Data(text.utf8))]),
+                   app: nil, limit: 100, imageLimit: 10)
+    }
+    let model = Model(store: store)
+    model.open()
+    model.query = "apple"
+    // Still typing: Space adds a space to the search.
+    #expect(!model.browsing)
+    model.move(1)
+    #expect(model.browsing)
+    model.query = "apple t"
+    #expect(!model.browsing)
+    model.select(model.shown[0])
+    #expect(model.browsing && model.current?.text == "apple tart")
+}
+
 private func tempDir() -> URL { URL(fileURLWithPath: NSTemporaryDirectory() + "pastetrove-test-\(UUID().uuidString)") }
 
 /// Every byte PasteTrove wrote in the folder, database and journal included.
