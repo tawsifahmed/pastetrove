@@ -145,6 +145,7 @@ Three tabs, like other Mac apps:
   - **Check for updates automatically**, and **Check Now**.
 - **History**
   - **Keep items** (500 to 10,000, default 2,000) and **Keep images** (50 to 500, default 200). The oldest unpinned items are removed first. Lowering a limit asks before deleting anything.
+  - **Keep for** (Forever, 1 day, 7 days, 30 days or 1 year; default Forever): unpinned items copied longer ago than that are removed, checked at launch, at wake, when the panel opens and after each copy. Copying an item again restarts its time. A shorter time asks before deleting anything.
   - **Clear History** removes unpinned items copied in the last hour, 24 hours, 7 days or 30 days, or all of them. The default is the last hour.
 - **Privacy**
   - **Clipboard access** and **Accessibility**: show whether each is on, with a button to fix it.
