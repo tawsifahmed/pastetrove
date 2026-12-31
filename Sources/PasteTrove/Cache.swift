@@ -94,8 +94,13 @@ enum Cache {
     @MainActor static func largeThumbnail(_ item: Item, store: Store, size: Int) async -> NSImage? {
         if let hit = cached(item, size) { return hit }
         guard let data = store.picture(item.id) else { return nil }
-        let image = await Task.detached(priority: .userInitiated) { scaled(CGImageSourceCreateWithData(data as CFData, nil), size) }.value
-        return remember(image, item, size)
+        return remember(await decode(data, size), item, size)
+    }
+
+    /// Not tied to the main actor, so it runs in the background; a preview closed meanwhile skips the work.
+    private static func decode(_ data: Data, _ size: Int) async -> NSImage? {
+        guard !Task.isCancelled else { return nil }
+        return scaled(CGImageSourceCreateWithData(data as CFData, nil), size)
     }
 
     static func cached(_ item: Item, _ size: Int) -> NSImage? {
