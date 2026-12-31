@@ -70,8 +70,10 @@ final class Model: ObservableObject {
     @Published private(set) var shown: [Item] = []
     @Published var selected = 0
     @Published var query = "" {
-        didSet { if query != oldValue { selected = 0; undoArmed = false; apply() } }
+        didSet { if query != oldValue { selected = 0; undoArmed = false; browsing = false; apply() } }
     }
+    /// A result was chosen with the arrows or a click since the search last changed, so Space previews it instead of typing.
+    private(set) var browsing = false
     @Published var filter = Filter.all {
         didSet { if filter != oldValue { selected = 0; apply() } }
     }
@@ -210,6 +212,7 @@ final class Model: ObservableObject {
     func move(_ step: Int) {
         guard !shown.isEmpty else { return }
         selected = max(0, min(shown.count - 1, selected + step))
+        browsing = true
     }
 
     func cycleFilter(_ step: Int) {
@@ -232,6 +235,7 @@ final class Model: ObservableObject {
 
     func select(_ item: Item) {
         selected = shown.firstIndex { $0.id == item.id } ?? selected
+        browsing = true
     }
 
     func delete(_ item: Item? = nil) {

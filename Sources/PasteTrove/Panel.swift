@@ -284,7 +284,7 @@ final class PanelController: NSObject, NSWindowDelegate {
         case kVK_Tab:
             model.cycleFilter(shift ? -1 : 1)
             return true
-        case kVK_Space where noModifiers && model.query.isEmpty:
+        case kVK_Space where noModifiers && (model.query.isEmpty || model.browsing):
             togglePreview()
             return true
         case kVK_Return, kVK_ANSI_KeypadEnter:
@@ -586,7 +586,7 @@ struct PanelView: View {
                     } else if (NSApp.currentEvent?.clickCount ?? 1) >= 2 {
                         pick(item, .paste)
                     } else {
-                        model.selected = index
+                        model.select(item)
                     }
                 }
                 // Dragging an item out drops it into another app or a Finder window.
