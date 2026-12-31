@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.1.0 - 2026-12-31
+
+Edit before you paste, search by app and date, and more control over what stays in your history.
+
+### Features
+- **edit:** Press ⌘E to fix a text or link before you paste it. The edit changes the item in place, as plain text, and it keeps its place in the list. ⌘⏎ saves and pastes.
+- **search:** Narrow a search by where and when you copied: `app:chrome`, `date:yesterday`, `date:monday`. Mix them with words: `app:terminal date:today git`.
+- **privacy:** A copy that is only an API key, access token or private key is not saved. Paste still works. Turn it off in Settings → Privacy → Skip keys and tokens.
+- **history:** Clear History asks for a time range: the last hour, 24 hours, 7 days, 30 days, or everything. Pinned items stay.
+- **history:** Settings → Keep for removes unpinned items older than 1 day, 7 days, 30 days or 1 year. Forever is the default.
+- **settings:** Settings → Privacy has a Full Disk Access row, to keep photos copied on your iPhone.
+
+### Fixes
+- **preview:** After a search, pick a result with the arrow keys or a click, then press Space to preview it.
+- **preview:** PDFs and other files show their content, not just their icon.
+- **preview:** A zoomed image moves in any direction with two fingers, also diagonally.
+- **history:** A deleted item never shows up again on a new copy.
+- **updates:** The update notification opens the news of every version you skipped.
+
 ## 1.0.5 - 2026-11-30
 
 Fixes for the preview, the default shortcut, and copies from your iPhone or iPad.
